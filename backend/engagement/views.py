@@ -6,9 +6,9 @@ from rest_framework.views import APIView
 
 from content.models import Idea
 
-from .models import Comment, SavedIdea, Spark
+from .models import Comment, Spark
 from .selectors import viewer_engagement_state
-from .services import create_comment
+from .services import create_comment, save_idea, unsave_idea
 from .serializers import (
     CommentSerializer,
     ViewerEngagementQuerySerializer,
@@ -43,12 +43,12 @@ class SaveView(APIView):
 
     def put(self, request, idea_id):
         idea = get_public_idea(idea_id)
-        SavedIdea.objects.get_or_create(user=request.user, idea=idea)
+        save_idea(user=request.user, idea=idea)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def delete(self, request, idea_id):
         idea = get_public_idea(idea_id)
-        SavedIdea.objects.filter(user=request.user, idea=idea).delete()
+        unsave_idea(user=request.user, idea=idea)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
