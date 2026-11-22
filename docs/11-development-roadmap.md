@@ -333,11 +333,31 @@ Frontend handling of `library.save.changed` is deliberately separate from this b
 
 Explicit exclusions remain: native-app sync, offline mutation queue, Background Sync, service-worker mutation replay, CRDT/conflict resolution, Spark/Follow/Comment realtime, and a generic event bus.
 
-## Phase 17 — TTS
+## Phase 17 — TTS — BACKEND SEAM COMPLETE, ENGINE/UI PENDING
 
-Run compatibility prototype first.
+The provider-agnostic backend integration is now implemented:
 
-Then implement the simplest option that satisfies enough requirements.
+- public published-Idea audio endpoint;
+- fixed WAV response contract;
+- server-controlled engine interface;
+- explicit unconfigured-engine 503 behavior;
+- private generated-audio cache;
+- bounded Persian text normalization;
+- no client-controlled model/path/shell arguments;
+- no schema migration.
+
+Piper itself is intentionally not installed yet.
+
+Remaining Phase 17 work:
+
+- install/test a concrete local engine;
+- benchmark Persian + English voices;
+- human audio review;
+- browser/device compatibility evidence;
+- frontend Listen/playback/progress/scrubbing/voice controls;
+- browser `speechSynthesis` fallback decision if needed.
+
+Do not treat the final TTS feature as complete until those remaining items are verified.
 
 ## Phase 18 — Membership/eBooks
 

@@ -1,6 +1,6 @@
 # 07 — Realtime, Notifications and Text-to-Speech
 
-Messaging realtime, persistent/realtime notifications, and backend Save/Library live synchronization are now implemented on the same authenticated account stream. Frontend Save/Library realtime handling, notification preferences/push, and TTS remain separate later phases; this document keeps their shared architecture explicit.
+Messaging realtime, persistent/realtime notifications, Save/Library live synchronization, and the provider-agnostic TTS backend seam are implemented. Concrete TTS engine/voice validation and frontend TTS controls remain later work; this document keeps the boundaries explicit.
 
 # Part A — Realtime sync
 
@@ -372,16 +372,16 @@ Source material requires:
 
 TTS is not an LLM feature.
 
-The simplest implementation may use browser/device Web Speech APIs where supported.
+Browser/device Web Speech APIs remain a possible fallback, but they are no longer the only architectural path. The backend now has a provider-agnostic server-generated WAV contract that can accept a local engine later.
 
-Potential advantages:
+Browser/device speech still has useful fallback properties:
 
-- no TTS server;
+- no server inference;
 - no generated-audio storage;
 - no API cost;
-- device voices.
+- device-provided voices.
 
-Potential limitations:
+Its limitations remain important:
 
 - voice availability differs;
 - Persian voice quality/availability differs;
@@ -389,27 +389,52 @@ Potential limitations:
 - old browser support varies;
 - playback behavior differs across platforms.
 
-## 15. TTS decision is intentionally deferred
+## 15. TTS backend integration seam — implemented
 
-Before implementing, build a small compatibility prototype on:
+The final engine choice is still deferred, but the backend contract no longer needs to wait on that choice.
 
-- an older Android browser/device;
-- an older iPhone/Safari if available;
-- current desktop browsers.
+Published Ideas now expose:
 
-Then choose:
+~~~text
+GET /api/v1/ideas/<idea_id>/audio/
+~~~
 
-### Option A — Browser/device TTS
+The endpoint checks the same public-Idea visibility boundary as public Idea reads. Draft, Hidden and Withdrawn Ideas return 404 before engine invocation.
 
-Preferred if it satisfies enough requirements.
+The provider contract is deliberately small:
 
-### Option B — Pre-generated server audio
+~~~python
+synthesize(text, language) -> WAV bytes
+~~~
 
-Only if consistent progress/scrubbing/voice behavior is required and browser TTS cannot provide it.
+Server settings select the engine class. The default is an explicit unconfigured placeholder, so the endpoint currently returns HTTP 503 `tts_engine_not_configured` rather than pretending synthesis exists.
 
-Option B adds storage/delivery complexity.
+When a concrete engine is installed later, successful output is streamed as `audio/wav`.
 
-## 16. Accessibility independence
+Generated audio is cached in the private Git-ignored `.tts-cache/` path rather than public `MEDIA_ROOT`. Cache identity includes Idea id/update time/language plus a server-controlled engine namespace.
+
+Persian synthesis text applies only bounded deterministic cleanup on a copy of the stored text: NFC, whitespace normalization, `ي -> ی`, and `ك -> ک`. Stored Idea text is not changed.
+
+The client cannot supply model paths, executable paths, output paths, or arbitrary shell arguments. Voice/model selection remains server-controlled.
+
+Piper is still the intended local-engine candidate, but it is deliberately **not installed or configured in this checkpoint**. No Piper dependency, ONNX model, generated WAV, or frontend TTS UI is required yet.
+
+See `16-tts-backend-integration.md` for the exact contract and remaining work.
+
+## 16. Engine and compatibility decision still pending
+
+A later task must still:
+
+- install/test the chosen local engine;
+- benchmark Persian and English synthesis;
+- perform human listening review;
+- test older Android/iOS/current browsers;
+- decide whether browser/device `speechSynthesis` is needed as fallback;
+- implement playback/progress/scrubbing/voice UI.
+
+The backend seam does not mark the final TTS product feature complete.
+
+## 17. Accessibility independence
 
 NFR-16 states accessibility is independent of TTS.
 

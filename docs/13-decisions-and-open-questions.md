@@ -238,12 +238,26 @@ Need a measurable product definition:
 
 Must be decided before analytics implementation.
 
-### Q-007 — TTS technology
+### Q-007 — TTS engine/voice selection
 
-Need compatibility prototype before choosing:
+The backend integration seam is now fixed and provider-agnostic:
 
-- browser/device TTS;
-- generated audio.
+- published-Idea audio endpoint;
+- server-controlled engine class;
+- WAV response;
+- private cache;
+- Persian/English language boundary.
+
+Current explicit decision: do **not** install Piper yet. The default backend engine remains an unconfigured placeholder.
+
+Still unresolved and requiring a later technical spike:
+
+- concrete local engine selection/installation;
+- Persian and English voice selection;
+- measured synthesis performance;
+- subjective listening quality;
+- old-device/browser compatibility;
+- whether browser/device `speechSynthesis` is needed as fallback.
 
 ### Q-008 — Membership/payment
 

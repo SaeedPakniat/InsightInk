@@ -22,6 +22,7 @@ The source material consists of the original Product Description Specification (
 14. [13-decisions-and-open-questions.md](13-decisions-and-open-questions.md) — ADR-style decisions and unresolved items
 15. [14-source-traceability.md](14-source-traceability.md) — source stories, NFR IDs and WSJF mapping
 16. [15-repository-and-setup.md](15-repository-and-setup.md) — current repo state, planned scaffold and local workflow
+17. [16-tts-backend-integration.md](16-tts-backend-integration.md) — provider-agnostic TTS backend endpoint, cache and future engine seam
 
 ## Authority rule
 

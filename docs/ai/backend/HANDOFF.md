@@ -1,208 +1,188 @@
 # Backend Handoff
 
-- Current checkpoint: SYNC-001 — Realtime Cross-Device Save/Library Synchronization.
-- Status: COMPLETE.
-- Starting SHA: `1cac70977d98c6cc6ffa6bb5b61eacd1db3af3b8`.
-- Implementation SHA: `224821b6c7d7cfb11587fa185b7e5c192061fe54` (`feat(engagement): sync saved ideas across sessions`).
-- PostgreSQL `SavedIdea` + REST remain authoritative. WebSocket is delivery only.
+- Current checkpoint: provider-agnostic TTS backend integration seam.
+- Status: COMPLETE for backend contract/caching/security; engine implementation intentionally blank.
+- Starting SHA: `f6329faa282bee094f9f4b1f983589170cd08010`.
+- Implementation SHA: `d8bd7b2ba45c844ce8da8f4ad36a73bbf0525924` (`feat(tts): add backend engine integration seam`).
+- Piper is not installed and no TTS model/audio binary is committed.
 
-## Existing REST contract
-
-No public Save API contract was changed:
+## Endpoint
 
 ~~~text
-PUT    /api/v1/ideas/{idea_id}/save/
-DELETE /api/v1/ideas/{idea_id}/save/
-GET    /api/v1/library/saved/
-GET    /api/v1/me/engagement/?idea_ids=...
+GET /api/v1/ideas/{idea_id}/audio/
 ~~~
 
-The Save endpoint still requires Django session authentication and CSRF for writes.
+The endpoint is public only because it follows the existing public published-Idea surface.
 
-Only published Ideas are mutable through the public Save endpoint. Draft/Hidden/Withdrawn Ideas remain 404.
-
-## Realtime architecture
-
-SYNC-001 reuses the existing account-level Channels + Redis infrastructure.
-
-Route:
-
-`/ws/messaging/`
-
-Account group:
-
-`messaging.user.<user_id>`
-
-Shared publisher:
-
-`messaging.realtime.publish_user_event(...)`
-
-Save-specific scheduler:
-
-`engagement.realtime.schedule_saved_idea_changed(...)`
-
-No `/ws/library/`, `/ws/save/`, or `/ws/sync/` route exists.
-
-## Event contract
-
-Save:
-
-~~~json
-{
-  "type": "library.save.changed",
-  "idea_id": 123,
-  "saved": true
-}
-~~~
-
-Unsave:
-
-~~~json
-{
-  "type": "library.save.changed",
-  "idea_id": 123,
-  "saved": false
-}
-~~~
-
-Only these three fields are emitted.
-
-Not transmitted:
-
-- user id;
-- email;
-- Idea body;
-- Creator data;
-- Source data;
-- session identifiers;
-- full SavedIdea serialization;
-- arbitrary metadata.
-
-The authenticated account identity is already established by the socket/session.
-
-## Idempotent change semantics
-
-`save_idea(...)` uses `SavedIdea.objects.get_or_create`.
-
-- newly created row -> schedule one `saved=true`;
-- existing row -> no event.
-
-`unsave_idea(...)` deletes only the current user's matching row.
-
-- actual deletion -> schedule one `saved=false`;
-- already absent -> no event.
-
-Both API operations remain HTTP 204 and idempotent.
-
-## Transaction boundary
-
-Both Save/Unsave services are atomic.
-
-The realtime scheduler registers `transaction.on_commit(...)`.
+Before synthesis it resolves through `public_idea_queryset()`.
 
 Therefore:
 
-- no event is visible before successful commit;
-- an outer rollback removes the Save state and discards the pending event;
-- WebSocket delivery never becomes the write source of truth.
+- Published -> eligible for TTS;
+- Draft -> 404;
+- Hidden -> 404;
+- Withdrawn -> 404.
 
-## Redis failure isolation
+## Current default behavior
 
-The existing shared publisher contains Redis/Channels delivery failures after commit.
+The configured default engine is:
 
-If Redis fails:
+`tts.engines.UnconfiguredTTSEngine`
 
-- REST still succeeds after a committed Save/Unsave;
-- PostgreSQL remains correct;
-- Library REST reflects the correct saved set;
-- viewer engagement state reflects the correct `saved` boolean;
-- only the live hint may be missed.
-
-## Reconnect / sync.required
-
-Every successful connection/reconnection still receives:
+Until a concrete engine is installed, a published Idea returns:
 
 ~~~json
 {
-  "type": "sync.required",
-  "reason": "connected"
+  "detail": "Text-to-speech engine is not configured on this server.",
+  "code": "tts_engine_not_configured"
 }
 ~~~
 
-There is no replay queue.
+HTTP status: 503.
 
-The future frontend Save/Library realtime integration must refetch authoritative Library/viewer engagement queries after `sync.required`.
+This is deliberate. The backend does not fabricate audio or silently fall back to a cloud service.
 
-## Multi-session / privacy
+## Future engine contract
 
-All active authenticated sessions for the same account receive the same Save change because they share `messaging.user.<user_id>`.
+A concrete engine implements:
 
-An unrelated authenticated user's socket receives nothing.
+~~~python
+class TTSEngine(Protocol):
+    cache_namespace: str
 
-Anonymous sockets remain rejected.
+    def synthesize(self, *, text: str, language: str) -> bytes:
+        ...
+~~~
 
-No arbitrary user/group subscription exists.
+Return value must be a complete WAV file.
+
+Set the engine class through trusted server configuration:
+
+`TTS_ENGINE_CLASS`
+
+A future Piper adapter should fit behind this interface.
+
+Do not change the public endpoint merely to install Piper later.
+
+## Security
+
+The client never controls:
+
+- model path;
+- voice model path;
+- executable path;
+- output path;
+- shell command;
+- arbitrary engine class.
+
+The view accepts only the Idea id from the URL.
+
+Engine selection comes from server settings.
+
+The service validates the returned bytes as a WAV container before caching.
+
+If a future adapter uses subprocesses, use argument arrays and server-owned paths; never shell-interpolate Idea text or request data.
+
+## Languages
+
+Currently accepted for the backend TTS path:
+
+- `fa`
+- `en`
+
+Other Idea languages return HTTP 422 `tts_language_unsupported`.
+
+## Text normalization
+
+Synthesis works on a copy of Idea text.
+
+Applied:
+
+- NFC;
+- whitespace collapse;
+- `ي -> ی` for Persian;
+- `ك -> ک` for Persian.
+
+Stored Idea title/body are not modified.
+
+No aggressive Persian NLP or digit/URL rewriting exists yet.
+
+## WAV / browser contract
+
+Configured engines must return WAV.
+
+The endpoint streams:
+
+`Content-Type: audio/wav`
+
+This is directly playable by normal browser audio APIs and keeps the first backend integration free of transcoding complexity.
+
+## Cache
+
+Default:
+
+`backend/.tts-cache/`
+
+Properties:
+
+- Git-ignored;
+- outside public `MEDIA_ROOT`;
+- keyed by cache schema + Idea id + Idea update timestamp + language + engine namespace;
+- content update -> new key;
+- voice/model/settings change -> engine adapter must change `cache_namespace`;
+- unique temporary file + atomic replace protects concurrent cache writes.
+
+Current known limitation: stale superseded cache files are not automatically garbage-collected.
 
 ## Verification
 
-- focused SYNC-001: 10/10 PASS;
-- messaging + notification + Save realtime regression: 33/33 PASS;
-- affected domains (`engagement library messaging notifications creators content moderation`): 314/314 PASS;
-- full backend: 440/440 PASS;
-- `manage.py check`: PASS;
-- `makemigrations --check --dry-run`: no changes detected;
-- `pip check`: clean;
-- `git diff --check`: PASS.
+Focused:
 
-Previous backend baseline: 430.
+- 9/9 TTS tests PASS.
 
-## Real Redis smoke
+Full backend:
 
-Result:
+- 449/449 PASS.
 
-`SYNC001_REAL_REDIS_SMOKE_PASS`
+Checks:
 
-Using temporary Redis on `127.0.0.1:6380`:
+- Django check PASS;
+- migration drift none;
+- pip check clean;
+- diff check PASS.
 
-- session A and session B for the same account both received exact `saved=true`;
-- PostgreSQL contained `SavedIdea`;
-- Library REST contained the Idea;
-- session A and session B both received exact `saved=false` after DELETE;
-- PostgreSQL no longer contained `SavedIdea`;
-- Library REST was empty;
-- unrelated authenticated socket received no Save/Unsave event;
-- reconnect emitted `sync.required`;
-- REST after reconnect recovered the authoritative unsaved state.
+No migration was created.
 
-Cleanup verified zero disposable SYNC smoke users, Ideas, Sources, or SavedIdea rows. The temporary Redis container was stopped.
+No Piper dependency appears in the main venv.
 
-## Schema
-
-No migration was required or created.
+Repository scan found no ONNX/WAV/MP3 assets.
 
 ## Frontend boundary
 
-SYNC-001 is backend-only.
+No frontend production file was touched.
 
-No frontend production file was changed.
+No:
 
-The current frontend account socket does not yet consume `library.save.changed`; that work is a separate frontend task.
+- Listen button;
+- player;
+- progress;
+- scrubber;
+- speed control;
+- voice selector;
+- browser speechSynthesis integration
 
-## Explicit exclusions
+was added.
 
-SYNC-001 does not implement:
+## Next engine task
 
-- native-app synchronization;
-- offline write queue;
-- Background Sync;
-- service-worker mutation replay;
-- CRDT/conflict resolution;
-- Spark realtime;
-- Follow realtime;
-- Comment realtime;
-- Creator Studio realtime;
-- moderation realtime;
-- generic event bus;
-- durable socket queue or replay log.
+When requested:
 
-Stop at this backend checkpoint.
+1. install/evaluate the chosen local engine;
+2. implement one concrete adapter behind `TTSEngine`;
+3. select Persian and English voices;
+4. benchmark short + Idea-length text;
+5. perform human listening review;
+6. set a stable engine `cache_namespace`;
+7. then build the frontend TTS feature separately.
+
+The current backend seam should not need redesign for that work.
