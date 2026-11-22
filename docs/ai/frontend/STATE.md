@@ -1,218 +1,140 @@
 # Frontend State
 
-- Task: FE-DM — Reader ↔ Creator Messaging UI + Realtime Integration.
-- Status: ACCEPTED by implementation brief; IMPLEMENTED, VERIFIED and checkpointed.
-- Starting repository checkpoint: `38e6f052f98020be035d4291125cc648b4bfc297`.
-- FE-DM implementation checkpoint: `22b79c3f48fcbd9ee4d714d8af5ccb84799dfed6`.
+- Task: FE-NOTIF — In-App Notification UI + Realtime Integration.
+- Status: IMPLEMENTED, VERIFIED and checkpointed.
+- Starting repository checkpoint: `90adc25e13138d223ea46e2a1a16a3cccf2bb143`.
+- FE-NOTIF implementation checkpoint: `4b085a6c82aa9a5ddde9e534f80684f8570e4f88`.
 - Branch: `master`; starting HEAD matched `origin/master`.
-- Backend messaging source of truth: committed backend at `38e6f05`.
+- Backend notification source of truth: committed backend at `90adc25`.
 - New npm dependencies: none.
+- Backend implementation files changed by FE-NOTIF: none.
 
 ## Delivered
 
-FE-DM reopens frontend work for explicit post-FE-026 product scope.
+Protected route:
 
-Authenticated messaging routes:
+- `/notifications`
 
-- `/messages`
-- `/messages/:conversationId`
+Authenticated shell:
 
-Reader entry point:
+- notification bell;
+- authoritative unread REST count;
+- no zero badge;
+- `99+` visible cap;
+- exact accessible count;
+- Notifications account-menu link.
 
-- public Creator profile exposes **Message Creator** for authenticated non-self viewers;
-- conversation creation uses backend `POST /api/v1/conversations/` with `creator_id`;
-- backend canonical/idempotent conversation behavior is preserved;
-- no generic user-to-user messaging UI exists.
+Notification page:
 
-Messaging workspace:
-
-- cursor-paginated conversation list;
-- safe Reader/Creator identity summaries and available avatar fields;
-- latest-message preview;
-- updated/latest-message time;
-- unread count/state;
-- loading, retry, empty and not-found states;
-- selected conversation state;
-- cursor-paginated message history rendered oldest → newest;
-- distinct outgoing/incoming message presentation;
-- responsive list → detail behavior on compact screens;
-- two-column layout on wider screens;
+- five accepted backend types only;
+- localized human-readable rows;
+- cursor pagination;
+- ID deduplication;
+- explicit unread label;
+- loading/empty/error/retry states;
+- mark one read;
+- mark all read;
+- safe target navigation;
 - Persian RTL / English LTR.
 
-Writes remain REST-only:
+Safe targets:
 
-- send: `POST /api/v1/conversations/{id}/messages/`;
-- read: `POST /api/v1/conversations/{id}/read/`;
-- report: `POST /api/v1/messages/{id}/report/`.
+- `message_received` -> `/messages/{conversation_id}`;
+- `comment_received` -> `/ideas/{idea_id}`;
+- `idea_hidden` -> private `/studio/ideas/{idea_id}/edit`;
+- `idea_restored` -> `/ideas/{idea_id}`;
+- `creator_followed` -> informational only.
 
-Message composer:
-
-- 4000-character boundary;
-- trimmed REST submission;
-- localized validation/errors;
-- Enter sends and Shift+Enter inserts a line;
-- authoritative Message IDs prevent duplicate rendering.
+No comment/message preview, Idea body or moderator identity is expected/rendered.
 
 ## Realtime
 
-One authenticated account-level socket is mounted from the persistent application shell:
+FE-NOTIF reuses the existing FE-DM account-level socket:
 
-- path: `/ws/messaging/`;
-- Django session/cookie authentication;
-- no JWT/token invention;
-- no per-conversation sockets;
-- no WebSocket domain writes.
+`/ws/messaging/`
 
-Event handling:
+No second socket exists.
 
-- `conversation.created` → invalidate/refetch conversation list;
-- `message.created` → invalidate conversation list + relevant message history;
-- `messages.read` → invalidate conversation list + relevant message history;
-- `sync.required` → invalidate/refetch messaging REST queries.
+`notification.created` invalidates:
 
-Reconnect:
+- notification list;
+- unread count.
 
-- bounded 1s / 2s / 5s / 10s backoff;
-- REST messaging remains usable when realtime is unavailable;
-- reconnect relies on backend `sync.required` + authoritative REST refetch;
-- no durable client event replay;
-- backend close code `4401` clears the cached session, stops reconnecting and waits for session restoration/login;
-- logout/session removal closes the socket and cancels pending reconnect timers.
+It does not construct a fake row from the minimal WebSocket event.
 
-Development Vite now proxies `/ws` to the configured backend with `ws: true`.
+`sync.required` now invalidates both:
 
-## Read/unread behavior
+- messaging queries;
+- notification queries.
 
-Opening a conversation with incoming unread messages calls the read endpoint once for the observed unread state.
+Existing FE-DM event behavior remains intact.
 
-Successful read:
+## Auth/privacy
 
-- updates local conversation unread state immediately;
-- refetches conversation/message state;
-- backend `messages.read` propagates the authoritative state to the other participant.
+Notifications are private React Query state.
 
-Repeated render does not spam the read endpoint for the same unread key.
+Existing logout cleanup removes notification list and unread-count caches before the public shell is shown.
 
-## Reporting and moderation integration
+Tests explicitly verify this.
 
-Only received messages expose the report UI.
+No auth token/JWT was introduced.
 
-The report form reuses existing moderation reasons:
+## Verification
 
-- harassment;
-- spam;
-- inappropriate content;
-- other.
-
-Details are optional, trimmed and bounded by the existing 2000-character backend/UI rule.
-
-FE-DM also closes the moderator-detail integration gap introduced by message reports:
-
-- `ModerationReportDetail` now includes backend `target_message`;
-- moderator detail renders only the single reported message returned by the report endpoint;
-- no link or UI access to the private conversation is exposed;
-- message-report review copy does not suggest comment-hiding;
-- normal start-review / resolve / reject workflow remains available.
-
-## Automated verification
-
-Focused FE-DM coverage includes:
-
-- REST endpoint/payload/cursor contract;
-- conversation deduplication;
-- chronological message presentation;
-- authoritative Message-ID deduplication;
-- conversation list/empty/unread states;
-- opening a conversation;
-- message history;
-- REST sending;
-- 4000-character validation;
-- read endpoint behavior;
-- recipient-only message reporting;
-- privacy-preserving 404 handling;
-- Creator start-conversation action and self suppression;
-- `message.created`;
-- `conversation.created`;
-- `messages.read`;
-- `sync.required`;
-- bounded reconnect;
-- `4401` session loss;
-- logout/session socket cleanup;
-- Persian RTL / English LTR;
-- moderator display of reported message without private-conversation access.
-
-Final checkpoint gate:
+Focused:
 
 - TypeScript PASS.
 - ESLint PASS.
-- Vitest PASS — 60 files / 250 tests.
-- production build PASS — 203 modules.
-- CSS — 141.23 KB / 17.55 KB gzip.
-- MessagingPage lazy chunk — 13.89 KB / 3.89 KB gzip.
-- main entry — 319.57 KB / 96.13 KB gzip.
-- no >500 KB Vite chunk warning.
-- Prettier PASS.
-- runtime npm audit PASS — 0 vulnerabilities.
-- git diff check PASS.
+- 6 files / 44 tests PASS.
 
-## Browser/integration evidence
+Final checkpoint gate:
 
-Real two-session Chromium 157 smoke used isolated Reader and Creator browser profiles against:
+- Vitest PASS — 64 files / 273 tests.
+- production build PASS — 207 modules.
+- NotificationsPage chunk ~6.15 KB / 1.80 KB gzip.
+- CSS ~149.68 KB / 18.32 KB gzip.
+- main entry ~325.05 KB / 97.51 KB gzip.
+- no Vite >500 KB chunk warning.
+- runtime audit: 0 vulnerabilities.
+- diff check PASS.
 
-- live FE-DM Vite frontend;
-- PostgreSQL;
-- Redis 8;
-- backend code exported from committed `38e6f05`.
 
-Verified end-to-end:
+## Real browser evidence
 
-1. Creator opened `/messages` first and realtime connected.
-2. Reader opened Creator profile and started canonical conversation.
-3. Creator received `conversation.created` live without reload.
-4. Reader sent through REST.
-5. Creator received the message live and unread badge became 1.
-6. Creator opened the thread; read endpoint cleared unread.
-7. Reader received updated read state.
-8. Creator replied; Reader received live reply.
-9. Reader reported the received message through the real report UI.
-10. Refresh preserved full PostgreSQL history.
-11. 390px English LTR and Persian RTL layouts had no horizontal overflow.
-12. Compact selected-thread layout hid the conversation list as designed.
+Two isolated Chromium sessions against live backend + PostgreSQL + Redis PASS:
 
-Persisted smoke evidence before cleanup:
+- normal browser registration/session auth;
+- Creator notification page starts at zero;
+- Reader sends Creator message;
+- Creator bell/list update live without reload;
+- message notification mark-one read then navigates to real conversation;
+- Reader follows Creator;
+- Creator receives live follower notification;
+- mark-all returns count to zero;
+- refresh preserves rows/read state;
+- 390px English LTR no overflow;
+- 390px Persian RTL no overflow;
+- bell remains visible in compact header.
 
-- exactly 2 Message rows;
-- both messages obtained `read_at`;
-- the report existed as an open message-target harassment report;
-- report details were trimmed.
+Reconnect PASS:
 
-Reconnect smoke:
+- socket closed;
+- one new `/ws/messaging/` socket created;
+- `sync.required` produced GET refetches for notification list and unread count.
 
-- UI changed connected → reconnecting → connected;
-- reconnect backend `sync.required` caused real GET refetches of:
-  - `/api/v1/conversations/`;
-  - `/api/v1/conversations/{id}/messages/`.
+All smoke data/services were removed.
 
-All temporary smoke accounts, reports, Redis container, browser profiles, exported backend and temporary files were removed after verification.
+## Explicit exclusions
 
-## Backend working-tree preservation
+Not implemented by design:
 
-An unrelated pre-existing edit remains:
+- Web Push / Push API / VAPID / FCM;
+- browser/OS notification permission;
+- Background Sync;
+- `creator_published`;
+- Save/Library realtime sync.
 
-`backend/content/language_filters.py`
+## Next
 
-It was never touched, staged, reset, stashed or cleaned by FE-DM.
-
-Its SHA-256 remained:
-
-`0806f1a45c9480c362844b7fc7ebbaa8635a19a7bd37830f444ea0f5fab0a781`
-
-That unrelated working-tree file currently has an `IndentationError` at line 1, so the browser smoke deliberately ran the backend from a temporary `git archive` export of committed `38e6f05`. This preserved the unrelated edit exactly while still testing against the verified backend source of truth.
-
-## Remaining limitations
-
-- Messaging is deliberately Reader ↔ Creator only.
-- WebSocket is notification/synchronization transport only; all writes remain REST.
-- No moderator route to private conversations exists.
-- No shell-level global unread badge was added; unread state is shown in the messaging conversation list.
-- Physical mobile-device/browser validation remains outside this checkpoint; responsive Chromium coverage is complete for the requested desktop/compact states.
+1. Record/push the FE-NOTIF documentation checkpoint.
+2. Stop after FE-NOTIF as requested.

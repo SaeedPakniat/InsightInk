@@ -3,7 +3,8 @@
 - TYPE: explicit frontend product scope after FE-DM.
 - STARTING HEAD: `90adc25e13138d223ea46e2a1a16a3cccf2bb143`.
 - BACKEND SOURCE OF TRUTH: committed notification + realtime backend at `90adc25`.
-- STATUS: IMPLEMENTED and VERIFIED; pending checkpoint commit/push.
+- IMPLEMENTATION COMMIT: `4b085a6c82aa9a5ddde9e534f80684f8570e4f88`.
+- STATUS: IMPLEMENTED, VERIFIED and checkpointed.
 - BACKEND API REDESIGN: none.
 - NEW NPM DEPENDENCIES: none.
 
@@ -334,7 +335,7 @@ Coverage includes:
 23. mobile-safe shell/page behavior through CSS + browser smoke;
 24. FE-DM realtime event/regression coverage remains passing.
 
-Full-suite candidate before final checkpoint:
+Final checkpoint verification:
 
 - 64 files / 273 tests PASS.
 - production build PASS — 207 modules.
@@ -345,7 +346,6 @@ Full-suite candidate before final checkpoint:
 - runtime npm audit — 0 vulnerabilities.
 - `git diff --check` PASS.
 
-A final exact gate is run again immediately before checkpointing.
 
 ## Real two-session browser smoke
 
