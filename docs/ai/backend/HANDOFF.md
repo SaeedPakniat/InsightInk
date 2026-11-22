@@ -1,88 +1,124 @@
 # Backend Handoff
 
-- Current checkpoint: NOTIF-RT — Realtime Delivery for Persisted In-App Notifications.
+- Current checkpoint: SYNC-001 — Realtime Cross-Device Save/Library Synchronization.
 - Status: COMPLETE.
-- Starting SHA: `42132216fe030735e66dd328edf932bc0f5c5b71`.
-- Implementation SHA: `5454f656472a92f01894331729276927ac69eb95` (`feat(notifications): add realtime delivery`).
-- PostgreSQL Notification rows + REST remain authoritative. Realtime delivery is best-effort only.
+- Starting SHA: `1cac70977d98c6cc6ffa6bb5b61eacd1db3af3b8`.
+- Implementation SHA: `224821b6c7d7cfb11587fa185b7e5c192061fe54` (`feat(engagement): sync saved ideas across sessions`).
+- PostgreSQL `SavedIdea` + REST remain authoritative. WebSocket is delivery only.
+
+## Existing REST contract
+
+No public Save API contract was changed:
+
+~~~text
+PUT    /api/v1/ideas/{idea_id}/save/
+DELETE /api/v1/ideas/{idea_id}/save/
+GET    /api/v1/library/saved/
+GET    /api/v1/me/engagement/?idea_ids=...
+~~~
+
+The Save endpoint still requires Django session authentication and CSRF for writes.
+
+Only published Ideas are mutable through the public Save endpoint. Draft/Hidden/Withdrawn Ideas remain 404.
 
 ## Realtime architecture
 
-NOTIF-RT reuses the existing BE-RT-001 account-level infrastructure.
+SYNC-001 reuses the existing account-level Channels + Redis infrastructure.
 
-WebSocket route:
+Route:
 
 `/ws/messaging/`
 
-Session authentication/origin validation remain unchanged.
-
-Each authenticated session joins only:
+Account group:
 
 `messaging.user.<user_id>`
 
-No notification-specific socket or user-selected subscription was added. The same account group now multiplexes messaging and notification event families.
+Shared publisher:
 
-The shared account publisher is `messaging.realtime.publish_user_event(...)`.
+`messaging.realtime.publish_user_event(...)`
 
-Notification persistence uses `notifications.realtime.schedule_notification_created(notification)`, which registers delivery through `transaction.on_commit`.
+Save-specific scheduler:
+
+`engagement.realtime.schedule_saved_idea_changed(...)`
+
+No `/ws/library/`, `/ws/save/`, or `/ws/sync/` route exists.
 
 ## Event contract
 
-Exact notification event:
+Save:
 
 ~~~json
 {
-  "type": "notification.created",
-  "notification_id": 123,
-  "notification_type": "message_received"
+  "type": "library.save.changed",
+  "idea_id": 123,
+  "saved": true
+}
+~~~
+
+Unsave:
+
+~~~json
+{
+  "type": "library.save.changed",
+  "idea_id": 123,
+  "saved": false
 }
 ~~~
 
 Only these three fields are emitted.
 
-The socket does not transmit:
+Not transmitted:
 
-- comment body/preview;
-- message body as notification data;
-- Idea body;
+- user id;
 - email;
-- moderator identity;
-- full Notification serialization;
-- private conversation content;
-- arbitrary notification payload blobs.
+- Idea body;
+- Creator data;
+- Source data;
+- session identifiers;
+- full SavedIdea serialization;
+- arbitrary metadata.
 
-Clients must refetch authoritative notification REST state.
+The authenticated account identity is already established by the socket/session.
 
-## Notification types
+## Idempotent change semantics
 
-Realtime delivery applies to the existing persisted types:
+`save_idea(...)` uses `SavedIdea.objects.get_or_create`.
 
-- `message_received`
-- `creator_followed`
-- `comment_received`
-- `idea_hidden`
-- `idea_restored`
+- newly created row -> schedule one `saved=true`;
+- existing row -> no event.
 
-`creator_published` remains deferred.
+`unsave_idea(...)` deletes only the current user's matching row.
 
-## Commit boundary and failure isolation
+- actual deletion -> schedule one `saved=false`;
+- already absent -> no event.
 
-Notification creation remains atomic with its domain mutation. After the PostgreSQL transaction successfully commits, the registered callback sends `notification.created`.
+Both API operations remain HTTP 204 and idempotent.
 
-Rolled-back Notification rows emit no event.
+## Transaction boundary
 
-If Redis/Channels is unavailable after commit:
+Both Save/Unsave services are atomic.
 
-- the domain mutation remains committed;
-- the Notification row remains committed;
-- REST list still returns the notification;
-- unread count remains correct;
-- the realtime frame may be missed;
-- reconnect/refetch restores client state.
+The realtime scheduler registers `transaction.on_commit(...)`.
 
-The shared publisher catches/logs delivery errors instead of propagating them back into committed domain state.
+Therefore:
 
-## Reconnect and multi-session behavior
+- no event is visible before successful commit;
+- an outer rollback removes the Save state and discards the pending event;
+- WebSocket delivery never becomes the write source of truth.
+
+## Redis failure isolation
+
+The existing shared publisher contains Redis/Channels delivery failures after commit.
+
+If Redis fails:
+
+- REST still succeeds after a committed Save/Unsave;
+- PostgreSQL remains correct;
+- Library REST reflects the correct saved set;
+- viewer engagement state reflects the correct `saved` boolean;
+- only the live hint may be missed.
+
+## Reconnect / sync.required
 
 Every successful connection/reconnection still receives:
 
@@ -93,93 +129,80 @@ Every successful connection/reconnection still receives:
 }
 ~~~
 
-There is no event replay log. FE-NOTIF must respond by invalidating/refetching notification list + unread-count REST queries.
+There is no replay queue.
 
-Every active session for the recipient account receives the same `notification.created` event. Unrelated authenticated users and anonymous users do not receive it.
+The future frontend Save/Library realtime integration must refetch authoritative Library/viewer engagement queries after `sync.required`.
 
-## Messaging coexistence
+## Multi-session / privacy
 
-Existing messaging realtime remains on the same route/group:
+All active authenticated sessions for the same account receive the same Save change because they share `messaging.user.<user_id>`.
 
-- `conversation.created`
-- `message.created`
-- `messages.read`
-- `sync.required`
+An unrelated authenticated user's socket receives nothing.
 
-A message send can legitimately produce both:
+Anonymous sockets remain rejected.
 
-- `message.created` → messaging UI;
-- `notification.created` → notification list/badge invalidation.
-
-The messaging tests were updated to select the relevant event type from the multiplexed account stream rather than assume the next frame is always a messaging event.
-
-## REST contract remains unchanged
-
-~~~text
-GET  /api/v1/notifications/
-GET  /api/v1/notifications/unread-count/
-POST /api/v1/notifications/{notification_id}/read/
-POST /api/v1/notifications/read-all/
-~~~
-
-Session authentication and CSRF behavior are unchanged.
-
-NOTIF-RT does not add realtime synchronization for mark-one-read or mark-all-read.
-
-## Schema
-
-No migration was required.
-
-Existing migration remains:
-
-`notifications.0001_initial`
-
-`makemigrations --check --dry-run` reports no changes.
+No arbitrary user/group subscription exists.
 
 ## Verification
 
-- focused NOTIF-RT: 13/13 PASS;
-- combined messaging + notification realtime: 23/23 PASS;
-- affected domains (`notifications messaging creators engagement moderation`): 165/165 PASS;
-- full backend: 430/430 PASS;
+- focused SYNC-001: 10/10 PASS;
+- messaging + notification + Save realtime regression: 33/33 PASS;
+- affected domains (`engagement library messaging notifications creators content moderation`): 314/314 PASS;
+- full backend: 440/440 PASS;
 - `manage.py check`: PASS;
 - `makemigrations --check --dry-run`: no changes detected;
 - `pip check`: clean;
 - `git diff --check`: PASS.
 
+Previous backend baseline: 430.
+
 ## Real Redis smoke
 
 Result:
 
-`NOTIF_RT_REAL_REDIS_SMOKE_PASS`
+`SYNC001_REAL_REDIS_SMOKE_PASS`
 
 Using temporary Redis on `127.0.0.1:6380`:
 
-- recipient session A received the exact `notification.created` event;
-- recipient session B received the same event;
-- unrelated authenticated socket received nothing;
-- REST list contained the persisted notification;
-- unread count was 1;
+- session A and session B for the same account both received exact `saved=true`;
+- PostgreSQL contained `SavedIdea`;
+- Library REST contained the Idea;
+- session A and session B both received exact `saved=false` after DELETE;
+- PostgreSQL no longer contained `SavedIdea`;
+- Library REST was empty;
+- unrelated authenticated socket received no Save/Unsave event;
 - reconnect emitted `sync.required`;
-- REST refetch after reconnect recovered the notification/unread state.
+- REST after reconnect recovered the authoritative unsaved state.
 
-Disposable smoke users, sessions, and notification rows were removed. The temporary Redis container was stopped.
+Cleanup verified zero disposable SYNC smoke users, Ideas, Sources, or SavedIdea rows. The temporary Redis container was stopped.
 
-## Deliberate exclusions
+## Schema
 
-NOTIF-RT does not implement:
+No migration was required or created.
 
-- frontend notification UI;
-- Web Push / VAPID / Push API;
-- service-worker push handlers;
-- OS notification prompts;
+## Frontend boundary
+
+SYNC-001 is backend-only.
+
+No frontend production file was changed.
+
+The current frontend account socket does not yet consume `library.save.changed`; that work is a separate frontend task.
+
+## Explicit exclusions
+
+SYNC-001 does not implement:
+
+- native-app synchronization;
+- offline write queue;
 - Background Sync;
-- Firebase Cloud Messaging;
-- `creator_published`;
-- followed-creator fan-out/batching;
-- notification preferences;
-- realtime mark-read synchronization;
-- Kafka/Celery/event sourcing;
-- durable socket queues or replay logs.
+- service-worker mutation replay;
+- CRDT/conflict resolution;
+- Spark realtime;
+- Follow realtime;
+- Comment realtime;
+- Creator Studio realtime;
+- moderation realtime;
+- generic event bus;
+- durable socket queue or replay log.
 
-Next separate task when explicitly requested: FE-NOTIF. Do not combine frontend notification UI work into this backend checkpoint.
+Stop at this backend checkpoint.

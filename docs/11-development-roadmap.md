@@ -300,15 +300,38 @@ NOTIF-RT layers best-effort in-app delivery on top of that persisted state:
 - preserves `sync.required` reconnect/refetch recovery;
 - keeps existing messaging realtime events unchanged.
 
+Frontend notification integration (FE-NOTIF) is now complete and reuses the same account socket for `notification.created` + `sync.required` invalidation/refetch.
+
 Still deferred:
 
-- frontend notification UI (FE-NOTIF);
 - realtime mark-one/mark-all synchronization;
 - per-type preferences;
 - `creator_published` fan-out and followed-creator batching;
 - Web Push, only if compatibility/product requirements justify it.
 
 PostgreSQL/REST remains authoritative; realtime notification delivery is only an invalidation/delivery signal.
+
+## Phase 16.5 — Save/Library cross-device realtime sync — BACKEND COMPLETE
+
+SYNC-001 extends the existing account stream without creating a second WebSocket:
+
+- existing `PUT/DELETE /ideas/{id}/save/` REST behavior remains authoritative and idempotent;
+- true Save creation emits `library.save.changed` with `saved=true`;
+- true Save deletion emits the same event with `saved=false`;
+- idempotent repeated PUT/DELETE emits no duplicate state-change event;
+- payload is limited to `type`, `idea_id`, and `saved`;
+- delivery occurs only from `transaction.on_commit`;
+- existing `/ws/messaging/` and `messaging.user.<user_id>` are reused;
+- every active authenticated session for the same account receives the event;
+- unrelated/anonymous sessions do not;
+- Redis failure cannot invalidate committed `SavedIdea` state;
+- Library REST + viewer engagement state remain recovery truth;
+- reconnect continues through `sync.required` + REST refetch;
+- no migration was required.
+
+Frontend handling of `library.save.changed` is deliberately separate from this backend checkpoint.
+
+Explicit exclusions remain: native-app sync, offline mutation queue, Background Sync, service-worker mutation replay, CRDT/conflict resolution, Spark/Follow/Comment realtime, and a generic event bus.
 
 ## Phase 17 — TTS
 

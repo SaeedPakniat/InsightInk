@@ -112,9 +112,9 @@ Status: Accepted.
 
 **Decision:** REST/PostgreSQL remains authoritative. Reader ↔ Creator messaging persists through the REST/database path first. Realtime delivery is layered on top with Django Channels and Redis and must never become an authoritative write path.
 
-BE-RT-001 implements one session-authenticated account WebSocket at `/ws/messaging/`. Each active session joins `messaging.user.<user_id>`. NOTIF-RT reuses that same account-level socket/group rather than creating a second notification realtime subsystem. Domain delivery events are scheduled only with `transaction.on_commit`, so Redis delivery observes committed state. Reconnect does not replay missed events; the server emits `sync.required` and clients refetch authoritative REST state. WebSocket application writes are rejected with `rest_write_required`.
+BE-RT-001 implements one session-authenticated account WebSocket at `/ws/messaging/`. Each active session joins `messaging.user.<user_id>`. NOTIF-RT and SYNC-001 both reuse that same account-level socket/group rather than creating parallel realtime subsystems. Domain delivery events are scheduled only with `transaction.on_commit`, so Redis delivery observes committed state. Reconnect does not replay missed events; the server emits `sync.required` and clients refetch authoritative REST state. WebSocket application writes are rejected with `rest_write_required`.
 
-Status: Accepted and implemented for messaging + notification delivery.
+Status: Accepted and implemented for messaging, notifications, and backend Save/Library delivery.
 
 ### D-012 — Background jobs
 
@@ -168,9 +168,21 @@ Notification payloads carry minimal safe navigation metadata. In particular, `co
 
 NOTIF-RT now reuses the existing Channels + Redis account stream for a minimal post-commit `notification.created` event containing only `notification_id` and `notification_type`. PostgreSQL/REST remains authoritative; Redis failure cannot invalidate committed notification/domain state, and reconnect recovery uses `sync.required` + REST refetch.
 
-`creator_published`, followed-creator batching, preferences, Web Push, frontend notification UI, and realtime mark-read synchronization remain deferred.
+`creator_published`, followed-creator batching, preferences, Web Push, and realtime mark-read synchronization remain deferred. FE-NOTIF is implemented.
 
 Status: Accepted and implemented for persistent + realtime in-app notification delivery.
+
+### D-016 — Save/Library cross-device delivery
+
+**Decision:** Keep `SavedIdea` in PostgreSQL and the existing Save REST endpoint as authoritative state. SYNC-001 adds only a minimal post-commit `library.save.changed` hint on the existing authenticated account WebSocket/group.
+
+A true Save creation emits `{"type":"library.save.changed","idea_id":<id>,"saved":true}`. A true deletion emits the same shape with `saved=false`. Idempotent repeated PUT/DELETE does not emit duplicate state-change events.
+
+Delivery reuses `/ws/messaging/`, `messaging.user.<user_id>`, and the existing shared account publisher. Redis failure is isolated after commit; Library REST and viewer engagement state remain recovery truth. Reconnect continues through `sync.required` + REST refetch.
+
+No native-app synchronization, offline mutation queue, Background Sync, service-worker replay, CRDT/conflict resolution, or generic event bus is introduced. Frontend Save/Library realtime handling is a separate task.
+
+Status: Accepted and implemented for backend Save/Library delivery.
 
 ## Open questions
 

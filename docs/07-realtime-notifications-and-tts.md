@@ -1,6 +1,6 @@
 # 07 — Realtime, Notifications and Text-to-Speech
 
-Messaging realtime, persistent PostgreSQL notifications, and in-app realtime notification delivery are now implemented. Broader Save/Library live sync, notification preferences/push, and TTS remain separate later phases; this document keeps their shared architecture explicit.
+Messaging realtime, persistent/realtime notifications, and backend Save/Library live synchronization are now implemented on the same authenticated account stream. Frontend Save/Library realtime handling, notification preferences/push, and TTS remain separate later phases; this document keeps their shared architecture explicit.
 
 # Part A — Realtime sync
 
@@ -61,6 +61,66 @@ If WebSocket disconnects:
 - reconnect is attempted;
 - server state is refetched;
 - missed realtime events are not assumed to be permanent truth.
+
+SYNC-001 keeps the same recovery model. There is no Save/Library replay queue. After `sync.required`, the future frontend Save/Library integration must refetch Library and viewer engagement state from REST.
+
+## SYNC-001 — Save/Library realtime synchronization — implemented
+
+The existing Save REST endpoint remains authoritative and idempotent. SYNC-001 moves only the Save/Unsave database mutation into small transactional engagement services so a true state transition can schedule one post-commit account event.
+
+Event contract:
+
+~~~json
+{
+  "type": "library.save.changed",
+  "idea_id": 123,
+  "saved": true
+}
+~~~
+
+Unsave uses the same shape with `"saved": false`.
+
+The payload intentionally contains only the Idea identifier and resulting boolean Save state. It does not contain `user_id`, email, Idea/Creator/Source content, session identifiers, a SavedIdea serializer, or arbitrary metadata.
+
+Delivery reuses the existing account stream:
+
+~~~text
+PUT/DELETE Save REST
+        │
+        ▼
+SavedIdea PostgreSQL mutation
+        │
+        ▼
+COMMIT
+        │
+        ▼
+transaction.on_commit(...)
+        │
+        ▼
+messaging.realtime.publish_user_event(...)
+        │
+        ▼
+Channels / Redis
+        │
+        ▼
+messaging.user.<authenticated_user_id>
+        │
+        ▼
+all active sessions for that account
+~~~
+
+Idempotent event semantics:
+
+- first PUT that creates `SavedIdea` emits one `saved=true` event;
+- repeated PUT while already saved remains HTTP 204 and emits no duplicate event;
+- DELETE that actually removes `SavedIdea` emits one `saved=false` event;
+- repeated DELETE while already absent remains HTTP 204 and emits no duplicate event.
+
+Only successfully committed mutations emit events. An outer transaction rollback removes the Save mutation and its pending event.
+
+Redis/Channels delivery remains best-effort. If live delivery fails after commit, REST still succeeds, PostgreSQL remains correct, Library REST and viewer engagement state still reflect truth, and reconnect/refetch recovers the client.
+
+SYNC-001 is backend-only. It does not implement frontend query invalidation, native-app synchronization, offline write queues, Background Sync, mutation replay, CRDT/conflict resolution, Spark/Follow/Comment realtime, or a new event bus.
 
 # Part B — Messaging
 
@@ -146,9 +206,10 @@ conversation.created
 message.created
 messages.read
 notification.created
+library.save.changed
 ~~~
 
-`sync.required` is sent immediately after a successful socket connection. It tells clients to refetch authoritative REST state rather than assuming the socket has replayed events missed while offline. Messaging clients refetch conversation/history/read state; notification clients must also refetch notification list/unread state when FE-NOTIF is implemented.
+`sync.required` is sent immediately after a successful socket connection. It tells clients to refetch authoritative REST state rather than assuming the socket has replayed events missed while offline. Messaging and FE-NOTIF already refetch their REST state; the future frontend Save/Library sync handler must likewise refetch Library/viewer engagement queries.
 
 Client-to-server WebSocket writes are deliberately unsupported. `ping` receives `pong`; other application messages receive a `rest_write_required` error. All domain mutations continue through REST.
 
