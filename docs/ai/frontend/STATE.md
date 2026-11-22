@@ -1,140 +1,144 @@
 # Frontend State
 
-- Task: FE-NOTIF — In-App Notification UI + Realtime Integration.
+- Task: FE-SYNC-001 — Realtime Save/Library Cross-Device Integration.
 - Status: IMPLEMENTED, VERIFIED and checkpointed.
-- Starting repository checkpoint: `90adc25e13138d223ea46e2a1a16a3cccf2bb143`.
-- FE-NOTIF implementation checkpoint: `4b085a6c82aa9a5ddde9e534f80684f8570e4f88`.
+- Starting repository checkpoint: `3fe45db3b751c8799cfa9d471f412eef4bcf2990`.
+- FE-SYNC-001 implementation checkpoint: `94261d397a34e3c08a04bbf1196d821a433bbcc9`.
 - Branch: `master`; starting HEAD matched `origin/master`.
-- Backend notification source of truth: committed backend at `90adc25`.
+- Backend SYNC-001 source of truth: committed backend at `3fe45db`.
 - New npm dependencies: none.
-- Backend implementation files changed by FE-NOTIF: none.
+- Backend production files changed by frontend task: none.
 
 ## Delivered
 
-Protected route:
+Existing account-level realtime provider now recognizes:
 
-- `/notifications`
+~~~json
+{"type":"library.save.changed","idea_id":123,"saved":true}
+~~~
 
-Authenticated shell:
+and the corresponding `saved=false` form.
 
-- notification bell;
-- authoritative unread REST count;
-- no zero badge;
-- `99+` visible cap;
-- exact accessible count;
-- Notifications account-menu link.
-
-Notification page:
-
-- five accepted backend types only;
-- localized human-readable rows;
-- cursor pagination;
-- ID deduplication;
-- explicit unread label;
-- loading/empty/error/retry states;
-- mark one read;
-- mark all read;
-- safe target navigation;
-- Persian RTL / English LTR.
-
-Safe targets:
-
-- `message_received` -> `/messages/{conversation_id}`;
-- `comment_received` -> `/ideas/{idea_id}`;
-- `idea_hidden` -> private `/studio/ideas/{idea_id}/edit`;
-- `idea_restored` -> `/ideas/{idea_id}`;
-- `creator_followed` -> informational only.
-
-No comment/message preview, Idea body or moderator identity is expected/rendered.
-
-## Realtime
-
-FE-NOTIF reuses the existing FE-DM account-level socket:
+No new socket exists. Existing route remains:
 
 `/ws/messaging/`
 
-No second socket exists.
+### Immediate visible Save synchronization
 
-`notification.created` invalidates:
+When a Save event arrives:
 
-- notification list;
-- unread count.
+- existing `viewerEngagementKey(ideaId)` cache is patched only if it already exists;
+- only `saved` changes;
+- `sparked` and `idea_id` are preserved;
+- missing per-Idea state is not synthesized.
 
-It does not construct a fake row from the minimal WebSocket event.
+### Authoritative recovery
 
-`sync.required` now invalidates both:
+Every Save event invalidates:
 
-- messaging queries;
-- notification queries.
+- `SAVED_LIBRARY_QUERY_KEY`;
+- `VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX`.
 
-Existing FE-DM event behavior remains intact.
+Active Library and batch engagement queries therefore refetch current REST/PostgreSQL state.
+
+No SavedLibrary row or saved timestamp is fabricated from websocket data.
+
+### Reconnect
+
+`sync.required` continues refreshing:
+
+- messaging;
+- notifications;
+
+and now also refreshes:
+
+- Saved Library;
+- viewer engagement batch state.
+
+No replay/event queue exists.
 
 ## Auth/privacy
 
-Notifications are private React Query state.
+Existing logout cleanup removes:
 
-Existing logout cleanup removes notification list and unread-count caches before the public shell is shown.
+- notification private state;
+- Saved Library cache;
+- per-Idea engagement cache;
+- all other non-session query state.
 
-Tests explicitly verify this.
-
-No auth token/JWT was introduced.
+No JWT or new auth mechanism.
 
 ## Verification
 
 Focused:
 
+- MessagingRealtime: 8 tests PASS.
+- RootLayout: 17 tests PASS.
+- focused total: 2 files / 25 tests PASS.
 - TypeScript PASS.
 - ESLint PASS.
-- 6 files / 44 tests PASS.
 
 Final checkpoint gate:
 
-- Vitest PASS — 64 files / 273 tests.
+- 64 files / 276 tests PASS.
 - production build PASS — 207 modules.
-- NotificationsPage chunk ~6.15 KB / 1.80 KB gzip.
-- CSS ~149.68 KB / 18.32 KB gzip.
-- main entry ~325.05 KB / 97.51 KB gzip.
-- no Vite >500 KB chunk warning.
 - runtime audit: 0 vulnerabilities.
 - diff check PASS.
 
 
 ## Real browser evidence
 
-Two isolated Chromium sessions against live backend + PostgreSQL + Redis PASS:
+Three isolated Chromium profiles:
 
-- normal browser registration/session auth;
-- Creator notification page starts at zero;
-- Reader sends Creator message;
-- Creator bell/list update live without reload;
-- message notification mark-one read then navigates to real conversation;
-- Reader follows Creator;
-- Creator receives live follower notification;
-- mark-all returns count to zero;
-- refresh preserves rows/read state;
-- 390px English LTR no overflow;
-- 390px Persian RTL no overflow;
-- bell remains visible in compact header.
+- A and B: same account;
+- C: unrelated account.
 
-Reconnect PASS:
+Using existing published Idea 1.
 
-- socket closed;
-- one new `/ws/messaging/` socket created;
-- `sync.required` produced GET refetches for notification list and unread count.
+Save from A, without reload:
 
-All smoke data/services were removed.
+- B Detail -> Saved;
+- B active Library -> Idea added;
+- B Search -> Saved;
+- C -> unchanged;
+- Spark -> unchanged.
+
+Unsave from A, without reload:
+
+- B Detail -> unsaved;
+- B active Library -> Idea removed;
+- B Search -> unsaved;
+- C -> unchanged;
+- Spark -> unchanged.
+
+390px Library:
+
+- width 390;
+- scrollWidth 390;
+- sticky header preserved.
+
+Reconnect:
+
+- Detail reconnect -> active engagement REST refetch;
+- Library foreground reconnect -> authoritative Library REST refetch;
+- post-reconnect Detail and Library matched final PostgreSQL unsaved state.
+
+All disposable smoke accounts/sessions/services were removed.
 
 ## Explicit exclusions
 
-Not implemented by design:
+No realtime expansion for:
 
-- Web Push / Push API / VAPID / FCM;
-- browser/OS notification permission;
-- Background Sync;
-- `creator_published`;
-- Save/Library realtime sync.
+- Spark;
+- Follow;
+- Comments;
+- Creator Studio;
+- moderation;
+- presence/typing.
+
+No offline queue, Background Sync, service-worker mutation replay, CRDT, native-app sync, new WebSocket, backend change, or new dependency.
 
 ## Next
 
-1. Record/push the FE-NOTIF documentation checkpoint.
-2. Stop after FE-NOTIF as requested.
+1. Record/push the FE-SYNC-001 documentation checkpoint.
+2. Stop after FE-SYNC-001 as requested.

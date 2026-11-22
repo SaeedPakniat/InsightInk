@@ -3,7 +3,8 @@
 - TYPE: frontend integration checkpoint after backend SYNC-001.
 - STARTING HEAD: `3fe45db3b751c8799cfa9d471f412eef4bcf2990`.
 - BACKEND SOURCE OF TRUTH: committed SYNC-001 backend at `3fe45db`.
-- STATUS: IMPLEMENTED and VERIFIED; pending checkpoint commit/push.
+- IMPLEMENTATION COMMIT: `94261d397a34e3c08a04bbf1196d821a433bbcc9`.
+- STATUS: IMPLEMENTED, VERIFIED and checkpointed.
 - BACKEND PRODUCTION CHANGES: none.
 - NEW NPM DEPENDENCIES: none.
 
@@ -167,7 +168,7 @@ Coverage includes:
 - logout/socket cleanup;
 - Save/Library private-cache cleanup.
 
-Full candidate gate before final checkpoint:
+Final checkpoint verification:
 
 - 64 files / 276 tests PASS.
 - production build PASS — 207 modules.
@@ -177,7 +178,6 @@ Full candidate gate before final checkpoint:
 - runtime `npm audit --omit=dev`: 0 vulnerabilities.
 - `git diff --check`: PASS.
 
-A final exact full gate is run again immediately before checkpointing.
 
 ## Real same-account browser smoke
 

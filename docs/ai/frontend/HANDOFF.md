@@ -1,164 +1,153 @@
 # Frontend Handoff
 
-- Current task: FE-NOTIF — In-App Notification UI + Realtime Integration.
-- Starting checkpoint: `90adc25e13138d223ea46e2a1a16a3cccf2bb143`.
-- FE-NOTIF implementation commit: `4b085a6c82aa9a5ddde9e534f80684f8570e4f88`.
+- Current task: FE-SYNC-001 — Realtime Save/Library Cross-Device Integration.
+- Starting checkpoint: `3fe45db3b751c8799cfa9d471f412eef4bcf2990`.
+- FE-SYNC-001 implementation commit: `94261d397a34e3c08a04bbf1196d821a433bbcc9`.
 - Status: IMPLEMENTED, VERIFIED and checkpointed.
-- Backend contract redesigned: no.
+- Backend contract changed: no.
 - New frontend dependencies: none.
 
-## User-visible additions
+## Event consumed
 
-Protected route:
+Exact event:
 
-- `/notifications`
+~~~ts
+{
+  type: 'library.save.changed'
+  idea_id: number
+  saved: boolean
+}
+~~~
 
-Authenticated shell:
+No broader payload is expected.
 
-- notification bell;
-- backend-truth unread count;
-- `99+` visible cap;
-- exact accessible count;
-- Notifications account-menu destination.
+## Socket architecture
 
-Page:
-
-- paginated private notification list;
-- localized readable copy;
-- unread state with text + visual marker;
-- load/empty/error/retry states;
-- mark one read;
-- mark all read;
-- target navigation where backend payload supports one.
-
-## REST integration
-
-Consumed exactly:
-
-- `GET /api/v1/notifications/`
-- `GET /api/v1/notifications/unread-count/`
-- `POST /api/v1/notifications/{id}/read/`
-- `POST /api/v1/notifications/read-all/`
-
-List pagination is backend cursor pagination at page size 30.
-
-Unsafe requests use existing Django session + CSRF handling.
-
-## Type/privacy contract
-
-Supported types only:
-
-- `message_received`
-- `creator_followed`
-- `comment_received`
-- `idea_hidden`
-- `idea_restored`
-
-Actor remains bounded to `id/display_name`.
-
-Frontend does not expect/display:
-
-- actor email;
-- message body;
-- comment body;
-- Idea body;
-- moderator identity;
-- arbitrary payload.
-
-`creator_published` is not present.
-
-## Safe navigation
-
-- message -> existing conversation route;
-- comment -> Idea detail;
-- hidden Idea -> private Creator Studio editor;
-- restored Idea -> public Idea detail;
-- creator followed -> informational only.
-
-No fabricated comment deep-link or actor Creator route is invented.
-
-## Shared realtime socket
-
-FE-NOTIF reuses the existing:
+FE-SYNC-001 reuses the accepted account-level socket:
 
 `/ws/messaging/`
 
-No `/ws/notifications/` exists.
+No new websocket/provider/event bus was created.
 
-`notification.created`:
+Messaging and notification realtime handling remains in the same existing provider.
 
-- invalidates notification list;
-- invalidates unread count;
-- never creates a fake local row.
+## Cache behavior
 
-`sync.required`:
+Incoming `library.save.changed`:
 
-- preserves FE-DM messaging invalidation;
-- also invalidates notification REST state.
+1. patches an existing `viewerEngagementKey(ideaId)` cache entry;
+2. changes only `saved`;
+3. preserves Spark;
+4. leaves a missing per-Idea cache missing;
+5. invalidates `SAVED_LIBRARY_QUERY_KEY`;
+6. invalidates `VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX`.
 
-Existing messaging realtime tests remain passing.
+This gives immediate visible Save-button convergence where engagement state is hydrated while REST refetch remains authoritative for Library and active batch state.
 
-## Logout/private cache
+## sync.required
 
-Existing shell logout removes all non-session React Query state.
+Reconnect now invalidates:
 
-FE-NOTIF tests explicitly prove notification list/count data is removed.
+- messaging query namespace;
+- notification query namespace;
+- Saved Library;
+- viewer engagement batch state.
 
-## Verification
+There is no replay queue.
 
-Focused FE-NOTIF + socket/shell regression:
+## Existing writes
 
-- 6 files / 44 tests PASS.
-- TypeScript PASS.
+Unchanged:
+
+- `PUT /api/v1/ideas/{ideaId}/save/`
+- `DELETE /api/v1/ideas/{ideaId}/save/`
+
+WebSocket events never trigger Save/Unsave writes.
+
+## Logout/privacy
+
+Existing logout removes all private non-session queries.
+
+Tests now explicitly verify Saved Library and per-Idea engagement caches disappear alongside notification state.
+
+## Automated verification
+
+Focused:
+
+- 2 files / 25 tests PASS;
+- MessagingRealtime: 8 PASS;
+- RootLayout: 17 PASS;
+- TypeScript PASS;
 - ESLint PASS.
 
 Final checkpoint verification:
 
-- 64 files / 273 tests PASS.
-- build PASS — 207 modules.
-- NotificationsPage 6.15 KB / 1.80 KB gzip.
-- runtime audit 0 vulnerabilities.
+- 64 files / 276 tests PASS;
+- build PASS — 207 modules;
+- runtime audit 0 vulnerabilities;
 - diff check PASS.
-- no Vite chunk-size warning.
 
 
-## Real two-session smoke
+## Real browser smoke
 
-PASS using normal browser registration/session auth:
+Same-account Session A + B and unrelated Session C:
 
-- Creator opens Notifications at zero unread;
-- Reader sends Creator a message through FE-DM UI;
-- Creator receives live notification without reload;
-- bell increases;
-- authoritative row appears;
-- click marks read then navigates to conversation;
-- Reader follows Creator;
-- Creator receives live follow notification;
-- Mark all returns count to zero;
-- refresh preserves persisted notifications;
-- reconnect recreates the shared socket and refetches list/count through `sync.required`;
-- English LTR;
-- Persian RTL;
-- 390px no overflow;
-- bell visible in compact header.
+### Save
 
-Disposable smoke accounts/data/services were removed.
+A Save -> without reload:
 
-## Explicitly not added
+- B Detail Saved;
+- B active Library added Idea;
+- B Search Saved;
+- C unchanged;
+- Spark unchanged.
 
-- Web Push;
-- VAPID;
-- FCM;
-- service-worker push handler;
-- permission prompts;
-- OS notifications;
-- Background Sync;
-- `creator_published`;
-- Save/Library realtime synchronization.
+### Unsave
+
+After waiting for A's first mutation to settle:
+
+A Unsave -> without reload:
+
+- B Detail unsaved;
+- B active Library removed Idea;
+- B Search unsaved;
+- C unchanged;
+- Spark unchanged.
+
+Final PostgreSQL state:
+
+- SavedIdea absent for both disposable accounts;
+- Spark absent for both disposable accounts.
+
+### Reconnect
+
+Forced backend restart:
+
+- Detail websocket reconnect triggered active engagement REST refetch;
+- foreground Library reconnect triggered `GET /api/v1/library/saved/`;
+- post-reconnect Detail remained unsaved/Spark unchanged;
+- Library remained empty.
+
+### Compact
+
+390px active Library:
+
+- no horizontal overflow;
+- sticky shell preserved.
+
+All disposable users, sessions, Chromium profiles, Redis and temporary smoke files were removed.
+
+## Explicitly unchanged/excluded
+
+No backend production changes.
+No new dependencies.
+No new websocket.
+No realtime Spark/Follow/Comments/Studio/moderation/presence/typing.
+No offline mutation queue, Background Sync, service-worker replay, CRDT or native-app sync.
 
 ## Pending repository actions
 
 - documentation checkpoint commit;
 - normal push to `origin/master`;
-- verify clean final repository;
-- stop after FE-NOTIF.
+- verify clean `HEAD == origin/master`;
+- stop after FE-SYNC-001.
