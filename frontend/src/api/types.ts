@@ -322,6 +322,64 @@ export type SavedLibraryItem = {
   idea: Idea
 }
 
+export type NotificationType =
+  'message_received' | 'creator_followed' | 'comment_received' | 'idea_hidden' | 'idea_restored'
+
+export type NotificationActor = {
+  id: number
+  display_name: string
+}
+
+export type MessageNotificationTarget = {
+  message_id: number
+  conversation_id: number
+}
+
+export type CreatorFollowedNotificationTarget = {
+  creator_id: number
+}
+
+export type CommentNotificationTarget = {
+  comment_id: number
+  idea_id: number
+}
+
+export type IdeaNotificationTarget = {
+  idea_id: number
+  title: string
+}
+
+export type NotificationTarget =
+  | MessageNotificationTarget
+  | CreatorFollowedNotificationTarget
+  | CommentNotificationTarget
+  | IdeaNotificationTarget
+
+export type AppNotification = {
+  id: number
+  type: NotificationType
+  actor: NotificationActor | null
+  target: NotificationTarget | null
+  created_at: string
+  read_at: string | null
+  is_read: boolean
+}
+
+export type NotificationPage = {
+  next: string | null
+  previous: string | null
+  results: AppNotification[]
+}
+
+export type NotificationUnreadCount = {
+  unread_count: number
+}
+
+export type NotificationReadAllResult = {
+  marked_read: number
+  read_at: string
+}
+
 export type MessagingViewerRole = 'reader' | 'creator'
 
 export type MessagingUserSummary = {
@@ -390,6 +448,11 @@ export type MessagingSocketStatus = 'disconnected' | 'connecting' | 'connected' 
 
 export type MessagingRealtimeEvent =
   | { type: 'sync.required'; reason?: string }
+  | {
+      type: 'notification.created'
+      notification_id: number
+      notification_type: NotificationType
+    }
   | {
       type: 'conversation.created'
       conversation: {

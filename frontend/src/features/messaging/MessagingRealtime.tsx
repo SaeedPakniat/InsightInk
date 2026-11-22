@@ -5,6 +5,11 @@ import { messagingWebSocketUrl } from '../../api/messaging'
 import type { MessagingRealtimeEvent, MessagingSocketStatus } from '../../api/types'
 import { SESSION_QUERY_KEY } from '../auth/session'
 import {
+  NOTIFICATION_LIST_QUERY_KEY,
+  NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
+  NOTIFICATIONS_QUERY_KEY,
+} from '../notifications/notificationQueries'
+import {
   CONVERSATIONS_QUERY_KEY,
   MESSAGING_QUERY_KEY,
   conversationMessagesQueryKey,
@@ -62,6 +67,15 @@ export function MessagingRealtimeProvider({
     const handleEvent = (event: MessagingRealtimeEvent) => {
       if (event.type === 'sync.required') {
         void queryClient.invalidateQueries({ queryKey: MESSAGING_QUERY_KEY })
+        void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY })
+        return
+      }
+
+      if (event.type === 'notification.created') {
+        void queryClient.invalidateQueries({ queryKey: NOTIFICATION_LIST_QUERY_KEY })
+        void queryClient.invalidateQueries({
+          queryKey: NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
+        })
         return
       }
 

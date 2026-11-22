@@ -3,6 +3,11 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SESSION_QUERY_KEY } from '../auth/session'
+import {
+  NOTIFICATION_LIST_QUERY_KEY,
+  NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
+  NOTIFICATIONS_QUERY_KEY,
+} from '../notifications/notificationQueries'
 import { MessagingRealtimeProvider } from './MessagingRealtime'
 import { useMessagingRealtimeStatus } from './messagingRealtimeContext'
 import {
@@ -128,8 +133,62 @@ describe('MessagingRealtimeProvider', () => {
     })
 
     invalidate.mockClear()
+    act(() =>
+      sockets[0]?.emitMessage({
+        type: 'notification.created',
+        notification_id: 91,
+        notification_type: 'message_received',
+      }),
+    )
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: NOTIFICATION_LIST_QUERY_KEY,
+    })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
+    })
+
+    invalidate.mockClear()
     act(() => sockets[0]?.emitMessage({ type: 'sync.required', reason: 'connected' }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: MESSAGING_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_KEY })
+  })
+
+  it('uses notification.created only as an invalidation signal and does not synthesize rows', async () => {
+    const { queryClient, sockets } = renderRealtime()
+    queryClient.setQueryData(NOTIFICATION_LIST_QUERY_KEY, {
+      pages: [
+        {
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 4,
+              type: 'creator_followed',
+              actor: { id: 2, display_name: 'Existing Follower' },
+              target: { creator_id: 8 },
+              created_at: '2026-11-22T08:00:00Z',
+              read_at: null,
+              is_read: false,
+            },
+          ],
+        },
+      ],
+      pageParams: [null],
+    })
+
+    await waitFor(() => expect(sockets).toHaveLength(1))
+    const before = queryClient.getQueryData(NOTIFICATION_LIST_QUERY_KEY)
+
+    act(() =>
+      sockets[0]?.emitMessage({
+        type: 'notification.created',
+        notification_id: 99,
+        notification_type: 'comment_received',
+      }),
+    )
+
+    expect(queryClient.getQueryData(NOTIFICATION_LIST_QUERY_KEY)).toEqual(before)
+    expect(queryClient.getQueryState(NOTIFICATION_LIST_QUERY_KEY)?.isInvalidated).toBe(true)
   })
 
   it('reconnects with bounded backoff and refetches through sync.required after reconnect', async () => {
@@ -160,6 +219,7 @@ describe('MessagingRealtimeProvider', () => {
     invalidate.mockClear()
     act(() => sockets[2]?.emitMessage({ type: 'sync.required', reason: 'connected' }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: MESSAGING_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_KEY })
   })
 
   it('stops reconnecting and closes the account socket when the session is removed', async () => {

@@ -38,6 +38,9 @@ const SavedLibraryPage = lazyPage(() =>
 const MessagingPage = lazyPage(() =>
   import('../features/messaging/MessagingPage').then((module) => module.MessagingPage),
 )
+const NotificationsPage = lazyPage(() =>
+  import('../features/notifications/NotificationsPage').then((module) => module.NotificationsPage),
+)
 const AccountPage = lazyPage(() =>
   import('../features/account/AccountPage').then((module) => module.AccountPage),
 )
@@ -95,6 +98,7 @@ export const router = createBrowserRouter([
           { path: 'library', element: <SavedLibraryPage /> },
           { path: 'messages', element: <MessagingPage /> },
           { path: 'messages/:conversationId', element: <MessagingPage /> },
+          { path: 'notifications', element: <NotificationsPage /> },
           { path: 'account', element: <AccountPage /> },
           { path: 'onboarding/interests', element: <InterestsOnboardingPage /> },
           { path: 'onboarding/languages', element: <ContentLanguagesPage /> },

@@ -15,6 +15,7 @@ import { LanguageToggle } from '../components/ui/LanguageToggle'
 import { SESSION_QUERY_KEY, useSession } from '../features/auth/session'
 import { RECOMMENDATIONS_QUERY_KEY } from '../features/feed/recommendations'
 import { MessagingRealtimeProvider } from '../features/messaging/MessagingRealtime'
+import { NotificationBell } from '../features/notifications/NotificationBell'
 
 type NavigationItem = {
   label: string
@@ -171,6 +172,7 @@ export function RootLayout() {
           </nav>
 
           <div className="site-header__actions">
+            {currentUser && <NotificationBell />}
             <div className="site-header__language">
               <LanguageToggle
                 preferredLanguage={currentUser?.preferred_ui_language}
@@ -230,6 +232,9 @@ export function RootLayout() {
                     </Link>
                     <Link className="account-menu__link" to="/messages" onClick={closeMenus}>
                       {t('shell.messages')}
+                    </Link>
+                    <Link className="account-menu__link" to="/notifications" onClick={closeMenus}>
+                      {t('shell.notifications')}
                     </Link>
                     <Link className="account-menu__link" to="/studio" onClick={closeMenus}>
                       {t('shell.studio')}

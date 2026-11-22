@@ -9,11 +9,16 @@ import type { CurrentUser } from '../api/types'
 import { changeUiLanguage } from '../i18n'
 import { SESSION_QUERY_KEY } from '../features/auth/session'
 import { RECOMMENDATIONS_QUERY_KEY } from '../features/feed/recommendations'
+import {
+  NOTIFICATION_LIST_QUERY_KEY,
+  NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
+} from '../features/notifications/notificationQueries'
 import { RootLayout } from './RootLayout'
 
-const { logoutMock, updateCurrentUserMock } = vi.hoisted(() => ({
+const { logoutMock, updateCurrentUserMock, getNotificationUnreadCountMock } = vi.hoisted(() => ({
   logoutMock: vi.fn(),
   updateCurrentUserMock: vi.fn(),
+  getNotificationUnreadCountMock: vi.fn(),
 }))
 
 vi.mock('../api/auth', async (importOriginal) => {
@@ -24,6 +29,14 @@ vi.mock('../api/auth', async (importOriginal) => {
 vi.mock('../api/account', async (importOriginal) => {
   const original = await importOriginal<typeof import('../api/account')>()
   return { ...original, updateCurrentUser: updateCurrentUserMock }
+})
+
+vi.mock('../api/notifications', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../api/notifications')>()
+  return {
+    ...original,
+    getNotificationUnreadCount: getNotificationUnreadCountMock,
+  }
 })
 
 function mockReducedMotion(matches = true) {
@@ -95,6 +108,8 @@ describe('RootLayout application shell', () => {
   beforeEach(async () => {
     logoutMock.mockReset()
     updateCurrentUserMock.mockReset()
+    getNotificationUnreadCountMock.mockReset()
+    getNotificationUnreadCountMock.mockResolvedValue({ unread_count: 0 })
     await changeUiLanguage('en')
   })
 
@@ -110,6 +125,11 @@ describe('RootLayout application shell', () => {
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/explore')
     expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search')
     expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/library')
+    expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute('href', '/messages')
+    expect(screen.getByRole('link', { name: 'Notifications' })).toHaveAttribute(
+      'href',
+      '/notifications',
+    )
     expect(screen.getByRole('link', { name: 'Creator Studio' })).toHaveAttribute('href', '/studio')
   })
 
@@ -121,6 +141,7 @@ describe('RootLayout application shell', () => {
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Create account' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Library' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Notifications' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Creator Studio' })).not.toBeInTheDocument()
   })
 
@@ -262,16 +283,20 @@ describe('RootLayout application shell', () => {
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
   })
 
-  it('updates the session and navigates to the public shell after logout', async () => {
+  it('updates the session, clears private notification cache, and navigates to the public shell after logout', async () => {
     logoutMock.mockResolvedValue(undefined)
     const pointer = userEvent.setup()
     const { queryClient } = renderLayout(user())
+    queryClient.setQueryData(NOTIFICATION_LIST_QUERY_KEY, { private: true })
+    queryClient.setQueryData(NOTIFICATION_UNREAD_COUNT_QUERY_KEY, { unread_count: 4 })
     await pointer.click(
       screen.getByRole('button', { name: 'Open account menu for Reader Example' }),
     )
     await pointer.click(screen.getByRole('button', { name: 'Log out' }))
 
     await waitFor(() => expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull())
+    expect(queryClient.getQueryData(NOTIFICATION_LIST_QUERY_KEY)).toBeUndefined()
+    expect(queryClient.getQueryData(NOTIFICATION_UNREAD_COUNT_QUERY_KEY)).toBeUndefined()
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /account menu/i })).not.toBeInTheDocument()
   })
