@@ -12,6 +12,7 @@ __pycache__/
 *.sqlite3
 media/
 staticfiles/
+.tts-cache/
 
 # Frontend
 node_modules/

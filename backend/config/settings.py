@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "messaging",
     "notifications",
     "moderation",
+    "tts.apps.TTSConfig",
     "rest_framework",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -149,6 +150,17 @@ STATIC_URL = "static/"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# TTS engine integration is intentionally provider-agnostic. The default
+# implementation is a safe placeholder until a local engine (for example
+# Piper) is added in a later task.
+TTS_ENGINE_CLASS = os.environ.get(
+    "TTS_ENGINE_CLASS",
+    "tts.engines.UnconfiguredTTSEngine",
+)
+TTS_CACHE_ROOT = Path(
+    os.environ.get("TTS_CACHE_ROOT", BASE_DIR / ".tts-cache")
+)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
