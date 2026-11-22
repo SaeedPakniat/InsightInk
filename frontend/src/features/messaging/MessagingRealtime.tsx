@@ -2,8 +2,17 @@ import { type PropsWithChildren, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { messagingWebSocketUrl } from '../../api/messaging'
-import type { MessagingRealtimeEvent, MessagingSocketStatus } from '../../api/types'
+import type {
+  MessagingRealtimeEvent,
+  MessagingSocketStatus,
+  ViewerEngagementItem,
+} from '../../api/types'
 import { SESSION_QUERY_KEY } from '../auth/session'
+import {
+  SAVED_LIBRARY_QUERY_KEY,
+  VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+  viewerEngagementKey,
+} from '../engagement/viewerEngagement'
 import {
   NOTIFICATION_LIST_QUERY_KEY,
   NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
@@ -68,6 +77,23 @@ export function MessagingRealtimeProvider({
       if (event.type === 'sync.required') {
         void queryClient.invalidateQueries({ queryKey: MESSAGING_QUERY_KEY })
         void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY })
+        void queryClient.invalidateQueries({ queryKey: SAVED_LIBRARY_QUERY_KEY })
+        void queryClient.invalidateQueries({
+          queryKey: VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+        })
+        return
+      }
+
+      if (event.type === 'library.save.changed') {
+        queryClient.setQueryData<ViewerEngagementItem>(
+          viewerEngagementKey(event.idea_id),
+          (current) =>
+            current && typeof current === 'object' ? { ...current, saved: event.saved } : current,
+        )
+        void queryClient.invalidateQueries({ queryKey: SAVED_LIBRARY_QUERY_KEY })
+        void queryClient.invalidateQueries({
+          queryKey: VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+        })
         return
       }
 

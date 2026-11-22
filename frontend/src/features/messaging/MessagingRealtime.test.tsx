@@ -1,8 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SESSION_QUERY_KEY } from '../auth/session'
+import {
+  SAVED_LIBRARY_QUERY_KEY,
+  VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+  viewerEngagementKey,
+} from '../engagement/viewerEngagement'
 import {
   NOTIFICATION_LIST_QUERY_KEY,
   NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
@@ -151,6 +156,138 @@ describe('MessagingRealtimeProvider', () => {
     act(() => sockets[0]?.emitMessage({ type: 'sync.required', reason: 'connected' }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: MESSAGING_QUERY_KEY })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: SAVED_LIBRARY_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+    })
+  })
+
+  it('patches existing Save state immediately while preserving Spark and invalidating authoritative Save queries', async () => {
+    const { queryClient, sockets } = renderRealtime()
+    const targetKey = viewerEngagementKey(123)
+    const otherKey = viewerEngagementKey(456)
+    queryClient.setQueryData(targetKey, {
+      idea_id: 123,
+      sparked: true,
+      saved: false,
+    })
+    queryClient.setQueryData(otherKey, {
+      idea_id: 456,
+      sparked: false,
+      saved: true,
+    })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await waitFor(() => expect(sockets).toHaveLength(1))
+    invalidate.mockClear()
+
+    act(() =>
+      sockets[0]?.emitMessage({
+        type: 'library.save.changed',
+        idea_id: 123,
+        saved: true,
+      }),
+    )
+
+    expect(queryClient.getQueryData(targetKey)).toEqual({
+      idea_id: 123,
+      sparked: true,
+      saved: true,
+    })
+    expect(queryClient.getQueryData(otherKey)).toEqual({
+      idea_id: 456,
+      sparked: false,
+      saved: true,
+    })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: SAVED_LIBRARY_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+    })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: MESSAGING_QUERY_KEY })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_KEY })
+
+    act(() =>
+      sockets[0]?.emitMessage({
+        type: 'library.save.changed',
+        idea_id: 123,
+        saved: false,
+      }),
+    )
+
+    expect(queryClient.getQueryData(targetKey)).toEqual({
+      idea_id: 123,
+      sparked: true,
+      saved: false,
+    })
+  })
+
+  it('refetches active Library and engagement batch queries after a Save event', async () => {
+    const { queryClient, sockets } = renderRealtime()
+    let libraryFetches = 0
+    let batchFetches = 0
+
+    const libraryObserver = new QueryObserver(queryClient, {
+      queryKey: SAVED_LIBRARY_QUERY_KEY,
+      queryFn: async () => {
+        libraryFetches += 1
+        return []
+      },
+      staleTime: Infinity,
+    })
+    const batchKey = [...VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX, '123'] as const
+    const batchObserver = new QueryObserver(queryClient, {
+      queryKey: batchKey,
+      queryFn: async () => {
+        batchFetches += 1
+        return { items: [{ idea_id: 123, sparked: true, saved: false }] }
+      },
+      staleTime: Infinity,
+    })
+
+    const unsubscribeLibrary = libraryObserver.subscribe(() => {})
+    const unsubscribeBatch = batchObserver.subscribe(() => {})
+
+    try {
+      await waitFor(() => {
+        expect(libraryFetches).toBe(1)
+        expect(batchFetches).toBe(1)
+        expect(sockets).toHaveLength(1)
+      })
+
+      act(() =>
+        sockets[0]?.emitMessage({
+          type: 'library.save.changed',
+          idea_id: 123,
+          saved: true,
+        }),
+      )
+
+      await waitFor(() => {
+        expect(libraryFetches).toBe(2)
+        expect(batchFetches).toBe(2)
+      })
+    } finally {
+      unsubscribeLibrary()
+      unsubscribeBatch()
+    }
+  })
+
+  it('does not synthesize unknown engagement state for a Save event', async () => {
+    const { queryClient, sockets } = renderRealtime()
+    const key = viewerEngagementKey(999)
+
+    await waitFor(() => expect(sockets).toHaveLength(1))
+    expect(queryClient.getQueryData(key)).toBeUndefined()
+
+    act(() =>
+      sockets[0]?.emitMessage({
+        type: 'library.save.changed',
+        idea_id: 999,
+        saved: true,
+      }),
+    )
+
+    expect(queryClient.getQueryData(key)).toBeUndefined()
   })
 
   it('uses notification.created only as an invalidation signal and does not synthesize rows', async () => {
@@ -220,6 +357,10 @@ describe('MessagingRealtimeProvider', () => {
     act(() => sockets[2]?.emitMessage({ type: 'sync.required', reason: 'connected' }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: MESSAGING_QUERY_KEY })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: SAVED_LIBRARY_QUERY_KEY })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX,
+    })
   })
 
   it('stops reconnecting and closes the account socket when the session is removed', async () => {

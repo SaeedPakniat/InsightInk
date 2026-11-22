@@ -448,6 +448,7 @@ export type MessagingSocketStatus = 'disconnected' | 'connecting' | 'connected' 
 
 export type MessagingRealtimeEvent =
   | { type: 'sync.required'; reason?: string }
+  | { type: 'library.save.changed'; idea_id: number; saved: boolean }
   | {
       type: 'notification.created'
       notification_id: number

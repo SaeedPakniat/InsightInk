@@ -10,6 +10,10 @@ import { changeUiLanguage } from '../i18n'
 import { SESSION_QUERY_KEY } from '../features/auth/session'
 import { RECOMMENDATIONS_QUERY_KEY } from '../features/feed/recommendations'
 import {
+  SAVED_LIBRARY_QUERY_KEY,
+  viewerEngagementKey,
+} from '../features/engagement/viewerEngagement'
+import {
   NOTIFICATION_LIST_QUERY_KEY,
   NOTIFICATION_UNREAD_COUNT_QUERY_KEY,
 } from '../features/notifications/notificationQueries'
@@ -283,12 +287,18 @@ describe('RootLayout application shell', () => {
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
   })
 
-  it('updates the session, clears private notification cache, and navigates to the public shell after logout', async () => {
+  it('updates the session, clears private notification and Save/Library cache, and navigates to the public shell after logout', async () => {
     logoutMock.mockResolvedValue(undefined)
     const pointer = userEvent.setup()
     const { queryClient } = renderLayout(user())
     queryClient.setQueryData(NOTIFICATION_LIST_QUERY_KEY, { private: true })
     queryClient.setQueryData(NOTIFICATION_UNREAD_COUNT_QUERY_KEY, { unread_count: 4 })
+    queryClient.setQueryData(SAVED_LIBRARY_QUERY_KEY, [{ private: true }])
+    queryClient.setQueryData(viewerEngagementKey(123), {
+      idea_id: 123,
+      sparked: true,
+      saved: true,
+    })
     await pointer.click(
       screen.getByRole('button', { name: 'Open account menu for Reader Example' }),
     )
@@ -297,6 +307,8 @@ describe('RootLayout application shell', () => {
     await waitFor(() => expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull())
     expect(queryClient.getQueryData(NOTIFICATION_LIST_QUERY_KEY)).toBeUndefined()
     expect(queryClient.getQueryData(NOTIFICATION_UNREAD_COUNT_QUERY_KEY)).toBeUndefined()
+    expect(queryClient.getQueryData(SAVED_LIBRARY_QUERY_KEY)).toBeUndefined()
+    expect(queryClient.getQueryData(viewerEngagementKey(123))).toBeUndefined()
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /account menu/i })).not.toBeInTheDocument()
   })
