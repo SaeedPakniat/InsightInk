@@ -1,153 +1,134 @@
 # Frontend Handoff
 
-- Current task: FE-SYNC-001 — Realtime Save/Library Cross-Device Integration.
-- Starting checkpoint: `3fe45db3b751c8799cfa9d471f412eef4bcf2990`.
-- FE-SYNC-001 implementation commit: `94261d397a34e3c08a04bbf1196d821a433bbcc9`.
+- Current task: FE-027 — Frontend Closeout.
+- Starting checkpoint: `7f42260f44e9a2b48c0016e33dbcb4fad3b7abd6`.
+- FE-027 implementation commit: `c05ec2625d15a45472028d6d186f85a549fe5879`.
 - Status: IMPLEMENTED, VERIFIED and checkpointed.
-- Backend contract changed: no.
-- New frontend dependencies: none.
+- New dependencies: none.
+- Backend production changes: none.
 
-## Event consumed
+## New frontend capability — TTS
 
-Exact event:
+Idea Detail now has a localized on-demand TTS panel.
 
-~~~ts
-{
-  type: 'library.save.changed'
-  idea_id: number
-  saved: boolean
-}
-~~~
+Contract:
 
-No broader payload is expected.
+`GET /api/v1/ideas/{ideaId}/audio/`
 
-## Socket architecture
+Behavior:
 
-FE-SYNC-001 reuses the accepted account-level socket:
+- no automatic request;
+- native HTML audio controls on WAV success;
+- 0.75× / 1× / 1.25× / 1.5× / 2× playback speed;
+- `en/fa` support boundary;
+- no request for unsupported content languages;
+- localized `tts_engine_not_configured`, `tts_language_unsupported`, `tts_generation_failed` and 404 handling;
+- retry;
+- AbortSignal + object URL cleanup.
 
-`/ws/messaging/`
+Voice/model/engine selection is intentionally not exposed to the client.
 
-No new websocket/provider/event bus was created.
+The backend is currently unconfigured, so real browser testing verifies the explicit 503 UI. Successful WAV playback is covered at the frontend transport/component boundary with a WAV Blob.
 
-Messaging and notification realtime handling remains in the same existing provider.
+## New frontend capability — Creator Directory
 
-## Cache behavior
+Public route:
 
-Incoming `library.save.changed`:
+`/creators`
 
-1. patches an existing `viewerEngagementKey(ideaId)` cache entry;
-2. changes only `saved`;
-3. preserves Spark;
-4. leaves a missing per-Idea cache missing;
-5. invalidates `SAVED_LIBRARY_QUERY_KEY`;
-6. invalidates `VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX`.
+Contract:
 
-This gives immediate visible Save-button convergence where engagement state is hydrated while REST refetch remains authoritative for Library and active batch state.
+`GET /api/v1/creators/`
 
-## sync.required
+Safe fields only:
 
-Reconnect now invalidates:
+- id;
+- display name;
+- FA/EN bio;
+- avatar;
+- verified;
+- follower/Spark/Idea public counts.
 
-- messaging query namespace;
-- notification query namespace;
-- Saved Library;
-- viewer engagement batch state.
+Creator Directory is linked from anonymous and authenticated navigation and preserves backend ordering.
 
-There is no replay queue.
+## Hardening
 
-## Existing writes
+Chromium critical flow now permanently covers:
 
-Unchanged:
+- public Creator Directory;
+- Creator Directory accessibility;
+- TTS Prepare + unavailable-state handling;
+- existing auth/feed/Idea/Spark/Save/comment/Library flow;
+- mobile keyboard/focus;
+- reduced motion.
 
-- `PUT /api/v1/ideas/{ideaId}/save/`
-- `DELETE /api/v1/ideas/{ideaId}/save/`
+The Library smoke wait was repaired to require the actual lazy route root, preventing a false positive on stale Idea Detail DOM.
 
-WebSocket events never trigger Save/Unsave writes.
+Firefox 162 production render verifies TTS controls on Idea Detail at desktop and compact RTL widths.
 
-## Logout/privacy
+PWA smoke remains passing with no cached API entries.
 
-Existing logout removes all private non-session queries.
-
-Tests now explicitly verify Saved Library and per-Idea engagement caches disappear alongside notification state.
-
-## Automated verification
+## Verification summary
 
 Focused:
 
-- 2 files / 25 tests PASS;
-- MessagingRealtime: 8 PASS;
-- RootLayout: 17 PASS;
-- TypeScript PASS;
-- ESLint PASS.
+- 6 files / 23 tests PASS.
 
 Final checkpoint verification:
 
-- 64 files / 276 tests PASS;
-- build PASS — 207 modules;
+- 67 files / 289 tests PASS;
+- TypeScript PASS;
+- ESLint PASS;
+- build 210 modules;
+- Prettier PASS;
 - runtime audit 0 vulnerabilities;
 - diff check PASS.
 
+Bundle:
 
-## Real browser smoke
+- Creator Directory ~3.82 KB / 1.09 KB gzip;
+- Idea Detail + TTS ~24.73 KB / 6.10 KB gzip;
+- main ~330.78 KB / 99.15 KB gzip;
+- no >500 KB warning.
 
-Same-account Session A + B and unrelated Session C:
+Live Chromium review:
 
-### Save
+- 5 real Creator cards;
+- no private email-like data;
+- 1440/1024 authenticated nav clean;
+- real backend TTS 503 handled;
+- unsupported Spanish Idea does not expose Prepare;
+- Persian TTS localized;
+- 390px Persian Directory no overflow.
 
-A Save -> without reload:
+## What is genuinely still blocked
 
-- B Detail Saved;
-- B active Library added Idea;
-- B Search Saved;
-- C unchanged;
-- Spark unchanged.
+### No backend contract
 
-### Unsave
+Frontend cannot honestly implement yet:
 
-After waiting for A's first mutation to settle:
+- privacy export/account deletion;
+- OAuth/social login;
+- membership/eBooks/payment.
 
-A Unsave -> without reload:
+### TTS engine
 
-- B Detail unsaved;
-- B active Library removed Idea;
-- B Search unsaved;
-- C unchanged;
-- Spark unchanged.
+Frontend controls are complete, but real generated speech still needs:
 
-Final PostgreSQL state:
+- concrete local engine;
+- Persian/English voices;
+- human listening/performance evidence;
+- production cache policy;
+- device playback validation.
 
-- SavedIdea absent for both disposable accounts;
-- Spark absent for both disposable accounts.
+### Compatibility
 
-### Reconnect
+Current Chromium/Firefox/PWA evidence is strong, but physical old Android/iOS minimum-version support remains unverified.
 
-Forced backend restart:
+## Frontend closeout
 
-- Detail websocket reconnect triggered active engagement REST refetch;
-- foreground Library reconnect triggered `GET /api/v1/library/saved/`;
-- post-reconnect Detail remained unsaved/Spark unchanged;
-- Library remained empty.
+All frontend feature work that can be implemented against current committed backend contracts is complete. Further frontend feature work should open only when:
 
-### Compact
-
-390px active Library:
-
-- no horizontal overflow;
-- sticky shell preserved.
-
-All disposable users, sessions, Chromium profiles, Redis and temporary smoke files were removed.
-
-## Explicitly unchanged/excluded
-
-No backend production changes.
-No new dependencies.
-No new websocket.
-No realtime Spark/Follow/Comments/Studio/moderation/presence/typing.
-No offline mutation queue, Background Sync, service-worker replay, CRDT or native-app sync.
-
-## Pending repository actions
-
-- documentation checkpoint commit;
-- normal push to `origin/master`;
-- verify clean `HEAD == origin/master`;
-- stop after FE-SYNC-001.
+- a missing backend/product contract lands;
+- the TTS engine is configured and real-audio device validation is possible;
+- staging/production-like validation discovers a concrete defect.

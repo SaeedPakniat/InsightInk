@@ -216,14 +216,9 @@ Need final bachelor-project decision:
 - implement Google/social sign-in;
 - or treat email login as MVP and document social sign-in as partial/deferred.
 
-### Q-005 — Creator publishing interface
+### Q-005 — Creator publishing interface — resolved
 
-The source focuses on creator profiles and content, but does not fully specify a creator CMS.
-
-Possible progression:
-
-1. use Django Admin for content entry;
-2. optionally build Creator publishing UI later.
+Creator Studio is implemented in the frontend with Creator profile management, custom Source creation and Idea draft/publish lifecycle. Django Admin remains available for administrative content operations, but the product no longer depends on Admin as its only Creator publishing interface.
 
 ### Q-006 — Definition of “read”
 
@@ -249,6 +244,8 @@ The backend integration seam is now fixed and provider-agnostic:
 - Persian/English language boundary.
 
 Current explicit decision: do **not** install Piper yet. The default backend engine remains an unconfigured placeholder.
+
+Frontend status: the Idea Detail TTS UI is implemented against the provider-agnostic endpoint. It uses native browser audio controls plus playback-speed selection and handles the current unconfigured-engine/unsupported-language failures. The unresolved decision is now engine/voice quality and deployment, not frontend control architecture.
 
 Still unresolved and requiring a later technical spike:
 

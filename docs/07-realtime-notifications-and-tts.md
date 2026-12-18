@@ -417,20 +417,21 @@ Persian synthesis text applies only bounded deterministic cleanup on a copy of t
 
 The client cannot supply model paths, executable paths, output paths, or arbitrary shell arguments. Voice/model selection remains server-controlled.
 
-Piper is still the intended local-engine candidate, but it is deliberately **not installed or configured in this checkpoint**. No Piper dependency, ONNX model, generated WAV, or frontend TTS UI is required yet.
+Piper is still the intended local-engine candidate, but it is deliberately **not installed or configured in this checkpoint**. No Piper dependency, ONNX model or generated WAV is committed. The frontend TTS controls are now implemented against this provider-agnostic endpoint and correctly surface the current unconfigured-engine state.
 
 See `16-tts-backend-integration.md` for the exact contract and remaining work.
 
 ## 16. Engine and compatibility decision still pending
 
-A later task must still:
+A later engine/validation task must still:
 
 - install/test the chosen local engine;
 - benchmark Persian and English synthesis;
 - perform human listening review;
-- test older Android/iOS/current browsers;
-- decide whether browser/device `speechSynthesis` is needed as fallback;
-- implement playback/progress/scrubbing/voice UI.
+- test successful real-audio playback on older Android/iOS/current browsers;
+- decide whether browser/device `speechSynthesis` is needed as fallback.
+
+Frontend playback UI is implemented: on-demand audio loading, native play/pause/progress/scrubbing, playback-speed selection, localized engine/language/generation errors, and responsive EN/FA behavior. Voice selection is intentionally not exposed because it remains server-controlled.
 
 The backend seam does not mark the final TTS product feature complete.
 

@@ -1,144 +1,125 @@
 # Frontend State
 
-- Task: FE-SYNC-001 — Realtime Save/Library Cross-Device Integration.
+- Task: FE-027 — Frontend Closeout: TTS Controls, Creator Directory and Final Hardening.
 - Status: IMPLEMENTED, VERIFIED and checkpointed.
-- Starting repository checkpoint: `3fe45db3b751c8799cfa9d471f412eef4bcf2990`.
-- FE-SYNC-001 implementation checkpoint: `94261d397a34e3c08a04bbf1196d821a433bbcc9`.
+- Starting repository checkpoint: `7f42260f44e9a2b48c0016e33dbcb4fad3b7abd6`.
+- FE-027 implementation checkpoint: `c05ec2625d15a45472028d6d186f85a549fe5879`.
 - Branch: `master`; starting HEAD matched `origin/master`.
-- Backend SYNC-001 source of truth: committed backend at `3fe45db`.
+- Backend source of truth: current committed backend including TTS seam at `7f42260`.
 - New npm dependencies: none.
-- Backend production files changed by frontend task: none.
+- Backend production files changed by FE-027: none.
 
 ## Delivered
 
-Existing account-level realtime provider now recognizes:
+### TTS frontend
 
-~~~json
-{"type":"library.save.changed","idea_id":123,"saved":true}
-~~~
+Public Idea Detail now consumes:
 
-and the corresponding `saved=false` form.
+`GET /api/v1/ideas/{ideaId}/audio/`
 
-No new socket exists. Existing route remains:
+The UI provides:
 
-`/ws/messaging/`
+- explicit Prepare audio action;
+- no eager audio request;
+- native audio play/pause/progress/scrubbing on successful WAV;
+- playback speed 0.75×–2×;
+- EN/FA localization;
+- supported-language boundary matching backend `en/fa`;
+- bounded 503/422/404/generation error UX;
+- retry;
+- request abort/object-URL cleanup.
 
-### Immediate visible Save synchronization
+No client voice/model/engine selector is added.
 
-When a Save event arrives:
+Current real backend still returns `tts_engine_not_configured`; browser smoke confirms this is handled without breaking Idea Detail.
 
-- existing `viewerEngagementKey(ideaId)` cache is patched only if it already exists;
-- only `saved` changes;
-- `sparked` and `idea_id` are preserved;
-- missing per-Idea state is not synthesized.
+### Creator Directory
 
-### Authoritative recovery
+New public route:
 
-Every Save event invalidates:
+`/creators`
 
-- `SAVED_LIBRARY_QUERY_KEY`;
-- `VIEWER_ENGAGEMENT_BATCH_QUERY_PREFIX`.
+Uses exact existing public Creator list serializer.
 
-Active Library and batch engagement queries therefore refetch current REST/PostgreSQL state.
+Includes:
 
-No SavedLibrary row or saved timestamp is fabricated from websocket data.
+- authenticated + anonymous shell navigation;
+- EN/FA;
+- RTL/LTR;
+- avatar fallback;
+- verification;
+- public bio fallback;
+- public Idea/follower/Spark counts;
+- profile links;
+- loading/error/retry/empty states;
+- responsive card grid.
 
-### Reconnect
+No email/private account data is displayed.
 
-`sync.required` continues refreshing:
+### Hardening
 
-- messaging;
-- notifications;
+Durable Chromium critical-flow smoke now includes:
 
-and now also refreshes:
+- Creator Directory render/accessibility;
+- TTS engine-unavailable UI;
+- real Library route-root wait to prevent a lazy-route false positive.
 
-- Saved Library;
-- viewer engagement batch state.
+Firefox production smoke now asserts TTS panel/Prepare control at 1440 and 390 widths.
 
-No replay/event queue exists.
-
-## Auth/privacy
-
-Existing logout cleanup removes:
-
-- notification private state;
-- Saved Library cache;
-- per-Idea engagement cache;
-- all other non-session query state.
-
-No JWT or new auth mechanism.
+PWA smoke remains green.
 
 ## Verification
 
-Focused:
+Focused TTS/Creator set:
 
-- MessagingRealtime: 8 tests PASS.
-- RootLayout: 17 tests PASS.
-- focused total: 2 files / 25 tests PASS.
+- 6 files / 23 tests PASS.
 - TypeScript PASS.
 - ESLint PASS.
+- Prettier PASS.
 
-Final checkpoint gate:
+Final checkpoint verification:
 
-- 64 files / 276 tests PASS.
-- production build PASS — 207 modules.
+- 67 files / 289 tests PASS.
+- production build PASS — 210 modules.
 - runtime audit: 0 vulnerabilities.
 - diff check PASS.
 
+Hardening:
 
-## Real browser evidence
+- Chromium 159 critical-flow PASS;
+- Creator Directory unnamed interactive controls: 0;
+- TTS unavailable state PASS;
+- Firefox 162 production render PASS at desktop + 390px with TTS controls;
+- PWA installability/offline smoke PASS.
 
-Three isolated Chromium profiles:
+Live browser review:
 
-- A and B: same account;
-- C: unrelated account.
+- public Directory: 5 real Creators, no email-like text, no overflow;
+- authenticated shell 1440/1024: Creators nav clean;
+- English TTS 503: localized bounded UI;
+- Spanish unsupported TTS: no request action;
+- Persian TTS: localized bounded UI;
+- Persian Creator Directory 390×844: no horizontal overflow.
 
-Using existing published Idea 1.
+## Remaining blockers outside current frontend contract
 
-Save from A, without reload:
+No live backend route/domain exists for:
 
-- B Detail -> Saved;
-- B active Library -> Idea added;
-- B Search -> Saved;
-- C -> unchanged;
-- Spark -> unchanged.
+- privacy export/account deletion lifecycle;
+- OAuth/social login;
+- membership/eBooks/payment.
 
-Unsave from A, without reload:
+Web Push remains a separate backend/product decision.
 
-- B Detail -> unsaved;
-- B active Library -> Idea removed;
-- B Search -> unsaved;
-- C -> unchanged;
-- Spark -> unchanged.
+TTS real speech output still requires a configured local engine/voices.
 
-390px Library:
-
-- width 390;
-- scrollWidth 390;
-- sticky header preserved.
-
-Reconnect:
-
-- Detail reconnect -> active engagement REST refetch;
-- Library foreground reconnect -> authoritative Library REST refetch;
-- post-reconnect Detail and Library matched final PostgreSQL unsaved state.
-
-All disposable smoke accounts/sessions/services were removed.
-
-## Explicit exclusions
-
-No realtime expansion for:
-
-- Spark;
-- Follow;
-- Comments;
-- Creator Studio;
-- moderation;
-- presence/typing.
-
-No offline queue, Background Sync, service-worker mutation replay, CRDT, native-app sync, new WebSocket, backend change, or new dependency.
+Physical old Android/iOS compatibility cannot be honestly claimed from this environment.
 
 ## Next
 
-1. Record/push the FE-SYNC-001 documentation checkpoint.
-2. Stop after FE-SYNC-001 as requested.
+Frontend feature implementation is closed for all currently committed backend contracts. Next work belongs to one of these categories:
+
+1. configure/validate the real TTS engine and voices;
+2. deployment/staging integration;
+3. implement new frontend scope only after the missing backend/product contracts are accepted;
+4. repair any defect discovered by staging or physical-device validation.

@@ -8,7 +8,7 @@ Concrete speech engine: intentionally not configured.
 
 Piper: not installed in the InsightInk environment and no voice/model files are stored in the repository.
 
-Frontend TTS controls: not implemented.
+Frontend TTS controls: implemented on public Idea Detail.
 
 This checkpoint prepares the backend so a local engine can be added later without redesigning Idea access, HTTP delivery, caching, or security boundaries.
 
@@ -146,9 +146,11 @@ An invalid engine result returns a bounded HTTP 503 `tts_generation_failed` resp
 
 The backend response is `audio/wav`.
 
-A later PWA can play the response with the normal HTML `<audio>` element or browser media APIs.
+The frontend now exposes an on-demand TTS panel on public Idea Detail. It does not request audio until the user chooses **Prepare audio**. Successful WAV responses are attached to a native HTML `<audio controls>` element, which provides browser-native play/pause, progress and seek/scrub behavior. InsightInk adds a bounded playback-speed selector (0.75×, 1×, 1.25×, 1.5×, 2×).
 
-No frontend player, speed control, progress UI, scrubbing UI, or voice selector is part of this checkpoint.
+The frontend maps the bounded backend failure contract into localized UI, including `tts_engine_not_configured`, `tts_language_unsupported`, `tts_generation_failed` and public-Idea 404. Unsupported content languages do not issue an audio request. Object URLs and in-flight requests are cleaned up on replacement/unmount.
+
+No voice/model selector is exposed because voice/model choice remains intentionally server-controlled.
 
 ## Piper placeholder
 
@@ -220,7 +222,7 @@ Still required later:
 4. collect real synthesis latency/audio-duration/file-size evidence;
 5. perform human listening review;
 6. decide production cache retention/cleanup;
-7. implement frontend Listen/playback/progress/scrubbing/voice UX;
-8. test older Android/iOS/browser compatibility.
+7. test successful real-audio playback with the selected engine across target browsers/devices;
+8. test older Android/iOS/browser compatibility and decide whether device `speechSynthesis` fallback is justified.
 
 The final TTS product feature is not complete at this checkpoint.
