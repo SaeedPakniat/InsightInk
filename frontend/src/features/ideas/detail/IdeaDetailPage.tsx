@@ -13,6 +13,7 @@ import { IdeaReportAction } from '../../reporting/IdeaReportAction'
 import { FormatBadge } from '../FormatBadge'
 import { formatUiNumber, getContentDirection, getInitials, getReadMinutes } from '../presentation'
 import { useIdea } from './ideaQuery'
+import { IdeaAudioPlayer } from './IdeaAudioPlayer'
 import { RelatedIdeasSection } from './RelatedIdeasSection'
 import { ShareIdeaAction } from './ShareIdeaAction'
 
@@ -108,6 +109,8 @@ export function IdeaDetailPage() {
             <IdeaEngagementActions ideaId={idea.id} variant="detail" />
             <ShareIdeaAction ideaId={idea.id} title={idea.title} />
           </div>
+
+          <IdeaAudioPlayer ideaId={idea.id} language={idea.language} />
 
           <div className="idea-detail-page__trust-actions">
             <IdeaReportAction ideaId={idea.id} />

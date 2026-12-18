@@ -1,6 +1,10 @@
 import { apiRequest } from './client'
 import type { CreatorPublic, FeedPage, ViewerCreatorFollowResponse } from './types'
 
+export function getCreators(): Promise<CreatorPublic[]> {
+  return apiRequest<CreatorPublic[]>('/creators/')
+}
+
 export function getCreator(creatorId: number): Promise<CreatorPublic> {
   return apiRequest<CreatorPublic>(`/creators/${creatorId}/`)
 }

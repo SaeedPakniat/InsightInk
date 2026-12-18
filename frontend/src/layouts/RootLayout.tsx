@@ -42,6 +42,11 @@ export function RootLayout() {
         { label: t('shell.home'), to: '/app', active: (path) => path === '/app' },
         { label: t('shell.explore'), to: '/explore', active: (path) => path === '/explore' },
         { label: t('shell.search'), to: '/search', active: (path) => path === '/search' },
+        {
+          label: t('shell.creators'),
+          to: '/creators',
+          active: (path) => path === '/creators' || path.startsWith('/creators/'),
+        },
         { label: t('shell.library'), to: '/library', active: (path) => path === '/library' },
         {
           label: t('shell.messages'),
@@ -66,6 +71,11 @@ export function RootLayout() {
     : [
         { label: t('shell.home'), to: '/', active: (path) => path === '/' },
         { label: t('shell.search'), to: '/search', active: (path) => path === '/search' },
+        {
+          label: t('shell.creators'),
+          to: '/creators',
+          active: (path) => path === '/creators' || path.startsWith('/creators/'),
+        },
       ]
 
   const languagePreferenceMutation = useMutation({

@@ -4,6 +4,7 @@ import { clearCsrfToken } from './client'
 import {
   cursorFromCreatorIdeasUrl,
   getCreator,
+  getCreators,
   getCreatorIdeasPage,
   getViewerCreatorFollowState,
   setCreatorFollowed,
@@ -13,6 +14,40 @@ describe('creators API', () => {
   beforeEach(() => {
     clearCsrfToken()
     vi.restoreAllMocks()
+  })
+
+  it('loads the public Creator directory from the exact safe endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          {
+            id: 2,
+            display_name: 'Maya Chen',
+            bio_fa: '',
+            bio_en: 'English bio',
+            avatar: null,
+            is_verified: true,
+            follower_count: 2,
+            spark_count: 8,
+            idea_count: 10,
+          },
+        ]),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    )
+
+    const result = await getCreators()
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.display_name).toBe('Maya Chen')
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/creators/')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: 'GET',
+      credentials: 'include',
+    })
   })
 
   it('loads a public creator profile from the exact endpoint', async () => {

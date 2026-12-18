@@ -1,7 +1,22 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
-import { cursorFromCreatorIdeasUrl, getCreator, getCreatorIdeasPage } from '../../api/creators'
+import {
+  cursorFromCreatorIdeasUrl,
+  getCreator,
+  getCreatorIdeasPage,
+  getCreators,
+} from '../../api/creators'
 import type { FeedPage, Idea } from '../../api/types'
+
+export const CREATORS_QUERY_KEY = ['creators'] as const
+
+export function useCreators() {
+  return useQuery({
+    queryKey: CREATORS_QUERY_KEY,
+    queryFn: getCreators,
+    staleTime: 60_000,
+  })
+}
 
 export function creatorQueryKey(creatorId: number) {
   return ['creator', creatorId] as const

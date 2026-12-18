@@ -200,7 +200,9 @@ async function browserEvidence(bidi, context) {
       "sticky:getComputedStyle(document.querySelector('.site-header')).position, " +
       'overflow:document.documentElement.scrollWidth>innerWidth, ' +
       "title:document.querySelector('.idea-detail-page h1')?.textContent?.trim(), " +
-      "share:Boolean(document.querySelector('.idea-share-action button')) })",
+      "share:Boolean(document.querySelector('.idea-share-action button')), " +
+      "tts:Boolean(document.querySelector('.idea-audio-player')), " +
+      "ttsLoad:Boolean(document.querySelector('.idea-audio-player__load')) })",
     target: { context },
     awaitPromise: true,
     resultOwnership: 'none',
@@ -293,6 +295,13 @@ try {
     'Firefox layout has horizontal overflow.',
   )
   assert(desktopEvidence.share && compactEvidence.share, 'Firefox Share control is missing.')
+  assert(
+    desktopEvidence.tts &&
+      compactEvidence.tts &&
+      desktopEvidence.ttsLoad &&
+      compactEvidence.ttsLoad,
+    'Firefox TTS controls are missing.',
+  )
 
   const version = spawnSync(firefoxCommand, ['--version'], { encoding: 'utf8' })
   const summary = {

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import type { FeedPage, Idea } from '../../api/types'
-import { creatorIdeasQueryKey, creatorQueryKey, flattenCreatorIdeas } from './creatorQueries'
+import {
+  CREATORS_QUERY_KEY,
+  creatorIdeasQueryKey,
+  creatorQueryKey,
+  flattenCreatorIdeas,
+} from './creatorQueries'
 
 function idea(id: number): Idea {
   return {
@@ -32,6 +37,7 @@ function idea(id: number): Idea {
 
 describe('creatorQueries', () => {
   it('uses stable profile and idea query keys', () => {
+    expect(CREATORS_QUERY_KEY).toEqual(['creators'])
     expect(creatorQueryKey(4)).toEqual(['creator', 4])
     expect(creatorIdeasQueryKey(4)).toEqual(['creator', 4, 'ideas'])
   })

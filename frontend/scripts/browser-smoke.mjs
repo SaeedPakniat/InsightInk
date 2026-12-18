@@ -32,6 +32,20 @@ const idea = {
   topics: [{ id: 5, slug: 'systems', name_fa: 'سیستم‌ها', name_en: 'Systems' }],
 }
 
+const creators = [
+  {
+    id: 5,
+    display_name: 'Browser Creator',
+    bio_fa: 'زندگی‌نامه آزمایشی',
+    bio_en: 'Browser smoke Creator bio.',
+    avatar: null,
+    is_verified: true,
+    follower_count: 7,
+    spark_count: 11,
+    idea_count: 3,
+  },
+]
+
 const user = {
   id: 77,
   email: 'reader@example.com',
@@ -218,6 +232,15 @@ async function handleRequest(params) {
     state.loggedIn = true
     return fulfill(params.requestId, 200, user)
   }
+  if (path === '/api/v1/creators/' && method === 'GET') {
+    return fulfill(params.requestId, 200, creators)
+  }
+  if (path === '/api/v1/ideas/40/audio/' && method === 'GET') {
+    return fulfill(params.requestId, 503, {
+      detail: 'Text-to-speech engine is not configured on this server.',
+      code: 'tts_engine_not_configured',
+    })
+  }
   if (path === '/api/v1/languages/' && method === 'GET') {
     return fulfill(params.requestId, 200, [
       { code: 'en', name_en: 'English', name_fa: 'انگلیسی', native_name: 'English' },
@@ -363,6 +386,17 @@ async function run() {
   await navigate('/')
   await evaluate("localStorage.setItem('insightink.uiLanguage','en'); true")
 
+  await navigate('/creators')
+  await waitForJs(
+    "Boolean(document.querySelector('.creator-directory-page')) && document.body.textContent?.includes('Browser Creator')",
+    'Creator directory',
+  )
+  const creatorDirectoryAx = await accessibilityIssues()
+  assert(
+    creatorDirectoryAx.length === 0,
+    'Unnamed interactive nodes on Creator directory: ' + JSON.stringify(creatorDirectoryAx),
+  )
+
   await navigate('/library?sort=oldest#saved-item')
   await waitForJs("location.pathname === '/login'", 'protected redirect')
   await waitForJs(
@@ -405,6 +439,12 @@ async function run() {
     'Spark hydration',
   )
 
+  await click('.idea-audio-player__load')
+  await waitForJs(
+    "document.body.textContent?.includes('Audio is not configured on this server yet.')",
+    'TTS unavailable state',
+  )
+
   await click('button[aria-label="Spark"]')
   await waitForHost(() => state.sparked, 'Spark mutation')
   await waitForJs(
@@ -429,7 +469,7 @@ async function run() {
 
   await click('a[href="/library"]')
   await waitForJs(
-    "location.pathname === '/library' && document.body.textContent?.includes('Browser smoke Idea')",
+    "location.pathname === '/library' && Boolean(document.querySelector('.saved-library-page')) && document.body.textContent?.includes('Browser smoke Idea')",
     'saved library',
   )
 
@@ -527,7 +567,9 @@ async function run() {
   )
 
   for (const required of [
+    'GET /api/v1/creators/',
     'POST /api/v1/auth/login/',
+    'GET /api/v1/ideas/40/audio/',
     'PUT /api/v1/ideas/40/spark/',
     'PUT /api/v1/ideas/40/save/',
     'POST /api/v1/ideas/40/comments/',
@@ -549,8 +591,10 @@ async function run() {
           saved: state.saved,
           comments: state.comments.length,
           librarySavedIdea: true,
+          ttsUnavailableHandled: true,
         },
         accessibility: {
+          creatorDirectoryUnnamed: creatorDirectoryAx.length,
           appUnnamed: appAx.length,
           ideaUnnamed: ideaAx.length,
           mobileUnnamed: mobileAx.length,

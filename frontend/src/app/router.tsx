@@ -20,6 +20,9 @@ const SearchPage = lazyPage(() =>
 const CreatorProfilePage = lazyPage(() =>
   import('../features/creators/CreatorProfilePage').then((module) => module.CreatorProfilePage),
 )
+const CreatorDirectoryPage = lazyPage(() =>
+  import('../features/creators/CreatorDirectoryPage').then((module) => module.CreatorDirectoryPage),
+)
 const LoginPage = lazyPage(() =>
   import('../features/auth/LoginPage').then((module) => module.LoginPage),
 )
@@ -82,6 +85,7 @@ export const router = createBrowserRouter([
       { index: true, element: <LandingPage /> },
       { path: 'ideas/:ideaId', element: <IdeaDetailPage /> },
       { path: 'search', element: <SearchPage /> },
+      { path: 'creators', element: <CreatorDirectoryPage /> },
       { path: 'creators/:creatorId', element: <CreatorProfilePage /> },
       {
         element: <AnonymousOnly />,
